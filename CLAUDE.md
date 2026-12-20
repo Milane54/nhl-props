@@ -14,7 +14,14 @@ Outil d'analyse des props joueurs NHL (but, passe, point). Site statique publié
 ```
 .github/workflows/update.yml   Action planifiée (toutes les heures, 20 passages/jour) + bouton manuel
 scripts/update.py              Collecte API NHL + cotes, calcule le modèle, note et règle les pronos
-docs/index.html                Tout le site (HTML + CSS + JS dans un seul fichier)
+docs/index.html                Page Props (HTML + mise en page + JS) ; couleurs et composants viennent de la charte
+docs/charte.html               Page cachée de référence : chaque couleur et composant, dans les deux thèmes
+docs/css/theme.css             SEUL fichier des couleurs (variables) + composants partagés
+docs/js/theme.js               Thème auto/clair/sombre, couleur('--x') pour Chart.js, classeProba()
+docs/js/equipes.js             SEUL fichier des couleurs d'équipes (32) + couleursMatch(), pastilleEquipe()
+docs/js/composants.js          rendreTriable(), graphique() (Chart.js redessiné au changement de thème), bandeau()
+docs/js/vendor/chart.umd.min.js  Chart.js 4.6.3 hébergé dans le dépôt (MIT)
+scripts/verif_charte.py        Vérifie contrastes (≥ 4,5:1) et absence de couleur en dur
 docs/data.json                 Données du jour (généré, ne pas éditer à la main)
 docs/picks.json                Historique des pronos (généré, ne pas éditer à la main)
 docs/.nojekyll                 Désactive Jekyll sur Pages
@@ -56,9 +63,29 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
 ```bash
 python3 scripts/update.py          # exécution locale (réseau vers api-web.nhle.com requis ; sans ODDS_API_KEY, garde les cotes existantes)
 python3 -m py_compile scripts/update.py
+python3 scripts/verif_charte.py      # contrastes + aucune couleur en dur hors theme.css / equipes.js
 python3 -m http.server -d docs 8000   # voir le site en local sur http://localhost:8000
 ```
 Pas de dépendance externe : Python 3.12 standard uniquement.
 
 ## Publication
 GitHub Pages, source = branche par défaut, dossier `/docs`. Le bot pousse aussi sur cette branche : faire `git pull --rebase` avant de pousser.
+
+## Charte graphique
+Identité « patinoire » : fond bleu glace (clair) / bleu nuit (sombre), rouge de la ligne de but pour ce qui compte (buts, direct), bleu de la ligne bleue pour les actions.
+
+Règles :
+- TOUTES les couleurs sont des variables de `docs/css/theme.css` (`light-dark(clair, sombre)`, `color-scheme: light dark`, classes `.theme-clair` / `.theme-sombre` sur `<html>` pour forcer). Seule exception : couleurs d'équipes dans `docs/js/equipes.js`. Aucune couleur en dur ailleurs (HTML, JS, options Chart.js) : le JS lit les couleurs avec `couleur('--nom')`. Vérifier avec `scripts/verif_charte.py`.
+- Base : `--bg`, `--card`, `--card-2`, `--ink`, `--mute`, `--line`, `--blue` (liens, boutons, onglet actif), `--red` (buts, marque), `--on-accent` (texte sur fond coloré).
+- Sens (jamais décoratif) : `--live` direct · `--good` réussi/positif/victoire · `--bad` raté/ROI<0/défaite (orange : le rouge est réservé aux buts et au direct) · `--warn` avertissement (échantillon < 200, donnée manquante) · `--neutral` en attente/absent/à venir · `--model` tout ce qui vient du modèle · `--market` tout ce qui vient des bookmakers.
+- Toujours un texte ou une icône en plus de la couleur (✓ réussi, ✗ raté, ⏳ en attente, « absent »).
+- Contraste ≥ 4,5:1 sur `--card` pour toute couleur de texte, dans les deux thèmes.
+- Échelle des probas (identique but/passe/point), fond léger + chiffre en `--ink` : < 15 % neutral, 15-30 % blue, 30-50 % model, ≥ 50 % good → `classeProba(p)` donne `p0`…`p3`.
+- Valeur : écart = P(modèle) − proba implicite moyenne du marché. ≥ +5 pts : badge `valeur` ; ≤ −5 pts : texte `--mute`. (Les KPI « ROI valeur » du bilan gardent leur propre critère : proba × cote > 1,05.)
+- Couleurs d'équipes : en petit seulement (liseré 3 px, pastille, courbes). Couleurs trop proches dans un match → secondaire de l'équipe à l'extérieur ; sur un fond où elle ne se voit pas, `couleursMatch(a, h, fond)` prend la secondaire ou éclaircit/fonce.
+- Graphiques : série 1 blue, série 2 red, modèle model, marché market, réel ink ; grilles line, textes mute ; calibration diagonale pointillée neutral + points model ; ROI : ligne 0 en line, courbe good au-dessus / bad en dessous. Créer avec `graphique(canvas, () => config)` pour être redessiné au changement de thème.
+- Typo : Barlow Condensed 600-700 (titres, scores, chiffres clés), Inter (texte ≥ 15 px mobile, 14 px tableaux denses), `tabular-nums`.
+- Formes : grille 4 px, rayons 12 (cartes) / 8 (boutons) / 999 (pastilles), ombres légères en clair et aucune en sombre, zones tactiles ≥ 44 px, animations 150-200 ms coupées par `prefers-reduced-motion`.
+- Zone `.inverse` : thème opposé à la page (bandeau de titre, panneau d'analyse).
+- Composants (theme.css) : `.carte`, `.carte-match`, `.etat` (a-venir / direct / termine), `.badge` (valeur, reussi, rate, attente, absent, alerte, modele, marche), `.proba`, `.tableau`, `.onglets`, `.puces`, `.bandeau` (info / alerte / erreur), `.squelette`, `.kpi`, `.nav-principale` (bas sur mobile, haut sur ordinateur ; à installer au Lot 2), `.pied` (« 18+ »), `.bouton-theme`.
+- Polices encore chargées depuis Google Fonts ; à héberger dans `docs/fonts` avec la PWA (Lot 4).

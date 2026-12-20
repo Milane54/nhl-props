@@ -6,108 +6,87 @@
 <title>Props NHL</title>
 <meta name="claude:search" content="Outil d'analyse des props joueurs NHL : probabilité de marquer, de faire une passe ou un point pour chaque joueur des matchs du jour. On choisit un match, on compare la probabilité du modèle à la cote du bookmaker et un robot note chaque jour les pronos du modèle et vérifie les résultats. Look patinoire, glace blanche, ligne rouge et ligne bleue, chiffres façon tableau d'affichage.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
+<script src="js/theme.js"></script>
+<script src="js/equipes.js"></script>
+<script src="js/composants.js"></script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eef5f8,#08141d);--card:light-dark(#fff,#0f2230);--ink:light-dark(#0a1b27,#e8f1f5);--mute:light-dark(#4f6573,#93a9b6);--line:light-dark(#d3e1e8,#1d3546);--red:#d62839;--blue:light-dark(#1f56c4,#5b8cff);--good:light-dark(#0b7a4b,#3ed497)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,.num{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;line-height:1.05;margin:0}
+/* Couleurs, polices et composants : css/theme.css (charte). Ici seulement la mise en page propre à la page Props. */
 h2{font-size:30px;margin-bottom:12px}
-.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
-button{font:inherit;color:inherit;cursor:pointer}
-button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.scroll{overflow-x:auto}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 
 <style>
-header{background:var(--ink);color:var(--bg);position:relative;overflow:hidden}
+header{position:relative;overflow:hidden}
 header::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 0 62%,var(--red) 62% calc(62% + 6px),transparent 0 78%,var(--blue) 78% calc(78% + 10px),transparent 0)}
 header .wrap{position:relative;padding-block:28px 22px}
+@media(max-width:700px){header::before{background:linear-gradient(90deg,transparent 0 calc(100% - 26px),var(--red) calc(100% - 26px) calc(100% - 22px),transparent 0 calc(100% - 14px),var(--blue) calc(100% - 14px) calc(100% - 8px),transparent 0)}header .wrap{padding-inline-end:40px}}
+header .haut{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 header h1{font-size:clamp(40px,9vw,60px)}
 header p{margin:8px 0 0;max-width:60ch;opacity:.85;font-size:15px}
 .days{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
-.days button{background:transparent;border:2px solid currentColor;border-radius:999px;padding:8px 16px;min-height:44px;font-weight:600}
-.days button[aria-pressed=true]{background:var(--bg);color:var(--ink);border-color:var(--bg)}
+.days button{background:transparent;border:1px solid var(--line);border-radius:999px;padding:8px 16px;min-height:44px;font-weight:600}
+.days button[aria-pressed=true]{background:var(--blue);color:var(--on-accent);border-color:var(--blue)}
 </style>
-<header><div class="wrap">
-<h1>Props NHL</h1>
+<header class="inverse"><div class="wrap">
+<div class="haut"><h1>Props NHL</h1><button class="bouton-theme" type="button">Thème</button></div>
 <p>Probabilités de but, de passe et de point pour chaque joueur, calculées sur les stats de la saison. <span id="stamp"></span></p>
 <div class="days" id="days"></div>
 </div></header>
 
 <style>
 .games{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:16px 0 6px}
-.g{flex:none;scroll-snap-align:start;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px 14px;min-width:168px;text-align:left}
-.g[aria-pressed=true]{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
-.g .num{font-size:26px;display:block}
+.g{flex:none;scroll-snap-align:start;align-content:start}
+.g .num{font-size:24px;display:block}
 .g small{color:var(--mute);font-size:13px;display:block}
-.g.all .num{color:var(--red)}
+.g.all .num{color:var(--blue)}
 </style>
 <section class="wrap"><div class="games" id="games" aria-label="Matchs"></div></section>
 
 <style>
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0 6px}
-.seg{display:inline-flex;background:var(--card);border:2px solid var(--line);border-radius:12px;overflow:hidden}
-.seg button{border:0;background:none;padding:10px 16px;min-height:44px;font-weight:600}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.bar input[type=search]{flex:1 1 180px;font-size:16px;padding:10px 12px;min-height:44px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+.bar input[type=search]{flex:1 1 180px;font-size:16px;padding:10px 12px;min-height:44px;border:1px solid var(--line);border-radius:var(--r-bouton);background:var(--card);color:var(--ink)}
 .bar label{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--mute);min-height:44px}
 .bar label input{width:20px;height:20px}
 .match{margin:14px 0 4px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
 .match .num{font-size:34px}
 .match span{color:var(--mute);font-size:14px}
-table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden}
-th{font-size:13px;color:var(--mute);font-weight:600;text-align:right;padding:10px 12px;border-bottom:2px solid var(--line)}
-th:first-child,td:first-child{text-align:left}
-td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
-tbody tr{cursor:pointer}
-tbody tr:hover,tbody tr.sel{background:light-dark(#e3eef4,#14303f)}
+.match span.num{color:var(--ink)}
+#tbl tbody tr{cursor:pointer}
 td b{font-weight:600}
-td small{color:var(--mute);display:block;font-size:12px}
-.pc{display:inline-grid;grid-template-columns:52px 42px;align-items:center;gap:6px;justify-content:end}
-.pc i{display:block;height:8px;border-radius:4px;background:var(--red)}
-.pc em{font-style:normal;font-weight:700}
-.v-ok{color:var(--good)}
-.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.pc{display:inline-grid;grid-template-columns:52px auto;align-items:center;gap:6px;justify-content:end}
+.cote{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;justify-content:flex-end}
 </style>
 <section class="wrap">
 <div class="bar">
-<div class="seg" id="mkt"><button data-m="g" aria-pressed="true">Buteur</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button></div>
+<div class="seg onglets" id="mkt"><button data-m="g" aria-pressed="true">Buteur</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button></div>
 <input type="search" id="q" placeholder="Chercher un joueur" aria-label="Chercher un joueur">
 <label><input type="checkbox" id="nod"> Sans défenseurs</label>
 </div>
 <div class="match" id="match"></div>
-<table class="stack" id="tbl"><thead><tr><th>Joueur</th><th>Proba</th><th>Cote juste</th><th>Cote bookmaker</th><th>Tirs/m</th><th>Temps de glace</th><th>Buts saison</th><th>Buts PP</th><th>Résultat</th></tr></thead><tbody></tbody></table>
+<table class="tableau stack" id="tbl"><thead><tr><th>Joueur</th><th>Proba</th><th>Cote juste</th><th>Cote bookmaker</th><th>Tirs/m</th><th>Temps de glace</th><th>Buts saison</th><th>Buts PP</th><th>Résultat</th></tr></thead><tbody></tbody></table>
 <p class="note">Joueurs avec au moins 5 matchs et 10 min de glace par match. Les blessés et les rotations ne sont pas détectés : vérifie les compositions avant de jouer.</p>
 </section>
 
 <style>
-.ana{background:var(--ink);color:var(--bg);margin-top:28px}
+.ana{margin-top:28px}
 .ana .wrap{padding-block:24px;display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
-.ana h2{color:var(--bg)}
-.ana .who{font-size:15px;opacity:.85}
+.ana .who{font-size:15px;color:var(--mute)}
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
-.trio div{border:1px solid color-mix(in srgb,var(--bg) 30%,transparent);border-radius:12px;padding:10px}
+.trio div{border:1px solid var(--line);border-radius:var(--r-carte);padding:10px;background:var(--card)}
 .trio .num{font-size:30px}
-.trio small{display:block;font-size:13px;opacity:.8}
-.calc label{display:block;font-size:14px;opacity:.85;margin-bottom:6px}
+.trio small{display:block;font-size:13px;color:var(--mute)}
+.calc label{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
 .calc .row{display:flex;gap:8px;flex-wrap:wrap}
-.calc input{font-size:16px;padding:10px 12px;min-height:44px;border-radius:12px;border:2px solid transparent;width:120px;background:var(--bg);color:var(--ink)}
-.calc .seg{background:transparent;border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
-.calc .seg button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+.calc input{font-size:16px;padding:10px 12px;min-height:44px;border-radius:var(--r-bouton);border:1px solid var(--line);width:120px;background:var(--card);color:var(--ink)}
 .out{margin-top:12px;font-size:15px}
 .out .num{font-size:40px;display:block}
-.v-good{color:#4ee0a3}.v-bad{color:#ff8a95}
-.btn{background:var(--red);color:#fff;border:0;border-radius:12px;padding:10px 18px;min-height:44px;font-weight:600;margin-top:12px}
-.btn[disabled]{opacity:.45;cursor:default}
 </style>
-<section class="ana" id="ana"><div class="wrap">
+<section class="ana inverse" id="ana"><div class="wrap">
 <div>
 <h2 id="aname">Choisis un joueur</h2>
 <div class="who" id="awho">Touche une ligne du tableau pour l'analyser ici.</div>
@@ -117,7 +96,7 @@ td small{color:var(--mute);display:block;font-size:12px}
 <label for="odds">Cote du bookmaker</label>
 <div class="row">
 <input id="odds" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="ex. 3.20">
-<div class="seg" id="amkt"><button data-m="g" aria-pressed="true">But</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button></div>
+<div class="seg onglets" id="amkt"><button data-m="g" aria-pressed="true">But</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button></div>
 </div>
 <div class="out" id="out"></div>
 </div>
@@ -125,40 +104,35 @@ td small{color:var(--mute);display:block;font-size:12px}
 
 <style>
 .hist{padding-block:28px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
-.kpis div{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px}
-.kpis .num{font-size:36px;display:block}
-.kpis small{color:var(--mute);font-size:13px}
-.cal{background:var(--card);border-radius:14px;padding:14px;margin-bottom:16px}
+.kpis{margin-bottom:16px}
+#kwarn:not(:empty){margin-bottom:16px}
+.cal{background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:14px;margin-bottom:16px}
 .cal h3{margin:0 0 4px;font-size:16px}
 .cal p{margin:0 0 10px;font-size:14px;color:var(--mute)}
 .cr{display:grid;grid-template-columns:70px 1fr;gap:4px 10px;align-items:center;margin-bottom:8px;font-size:13px}
 .cr .t{position:relative;height:22px;background:var(--bg);border-radius:6px}
-.cr .t i{position:absolute;left:0;top:0;bottom:0;background:var(--blue);border-radius:6px}
-.cr .t b{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--red)}
-.cr .t span{position:absolute;right:6px;top:2px;font-size:12px}
+.cr .t i{position:absolute;left:0;top:0;bottom:0;background:color-mix(in srgb,var(--ink) 65%,transparent);border-radius:6px}
+.cr .t b{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--model)}
+.cr .t span{position:absolute;right:6px;top:2px;font-size:12px;background:var(--card);padding:0 4px;border-radius:4px}
 .pl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.pl li{background:var(--card);border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.pl li{background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
 .pl li div{flex:1 1 200px}
 .pl small{color:var(--mute);display:block;font-size:13px}
-.pl button{border:2px solid var(--line);background:none;border-radius:10px;min-height:44px;min-width:44px;padding:0 12px;font-weight:600}
-.pl button[aria-pressed=true].w{background:var(--good);border-color:var(--good);color:#fff}
-.pl button[aria-pressed=true].l{background:var(--red);border-color:var(--red);color:#fff}
 .empty{color:var(--mute)}
-.res{font-weight:700;min-width:44px;text-align:right}.r1{color:var(--good)}.r0{color:var(--red)}.rabsent,.rnull{color:var(--mute);font-weight:500}
 </style>
 <section class="wrap hist">
 <h2>Pronos du modèle</h2>
 <p class="note" style="margin:-4px 0 14px">Chaque jour, le robot note tous les joueurs au-dessus de 30 % (but), 35 % (passe) et 55 % (point), puis lit les feuilles de match pour savoir s'ils ont réussi. Aucune action de ta part. Seuls les matchs pas encore commencés au moment du passage sont notés. ROI pour une mise de 1 par prono, calculé avec des cotes de bookmakers US (pas accessibles depuis la France) : la meilleure cote (un seul bookmaker, optimiste) et la cote moyenne (plus réaliste). « Valeur » = pronos où proba × cote dépasse 1,05.</p>
-<div class="seg" id="hm" style="margin-bottom:14px"><button data-m="g" aria-pressed="true">But</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button><button data-m="all" aria-pressed="false">Tous</button></div>
+<div class="seg onglets" id="hm" style="margin-bottom:14px"><button data-m="g" aria-pressed="true">But</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button><button data-m="all" aria-pressed="false">Tous</button></div>
 <div class="kpis" id="kpis"></div>
-<div class="cal"><h3>Le modèle est-il juste ?</h3><p>Barre bleue : taux réel de réussite. Trait rouge : probabilité moyenne annoncée. Sur 200 pronos ou plus par marché, les deux doivent se rejoindre.</p><div id="cal"></div></div>
+<div id="kwarn"></div>
+<div class="cal"><h3>Le modèle est-il juste ?</h3><p>Barre foncée : taux réel de réussite. Trait violet : probabilité moyenne annoncée par le modèle. Sur 200 pronos ou plus par marché, les deux doivent se rejoindre.</p><div id="cal"></div></div>
 <ul class="pl" id="pl"></ul>
 </section>
 
 <style>
 .meth{border-top:2px solid var(--line);padding-block:24px 48px}
-.meth details{background:var(--card);border-radius:14px;padding:14px 16px}
+.meth details{background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:14px 16px}
 .meth summary{font-weight:600;cursor:pointer;min-height:24px}
 .meth li{margin-bottom:6px}
 code{font-size:14px;overflow-wrap:anywhere}
@@ -176,6 +150,8 @@ code{font-size:14px;overflow-wrap:anywhere}
 <p class="note">Limites : stats de toute la saison, sans la forme récente, ni la ligne et le temps de power play du soir, ni les blessures.</p>
 </details>
 </section>
+
+<footer class="pied">18+ · cotes à titre informatif · jouer comporte des risques</footer>
 
 <script>
 {
@@ -230,10 +206,13 @@ function build(){
 function renderDays(){
   $('days').innerHTML=D.days.map((d,i)=>`<button data-i="${i}" aria-pressed="${i===st.day}">${esc(new Date(d.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'short'}))} · ${d.games.length} matchs</button>`).join('');
 }
+// Classe de la pastille d'état (charte) : terminé, en cours (au dernier passage du robot) ou à venir
+const classeEtat=g=>fini(g)?'termine':started(g)?'direct':'a-venir';
 function renderGames(){
-  const gs=D.days[st.day].games;
-  $('games').innerHTML=`<button class="g all" data-i="-1" aria-pressed="${st.game<0}"><span class="num">Top du jour</span><small>Tous les matchs</small></button>`+
-  gs.map((g,i)=>`<button class="g" data-i="${i}" aria-pressed="${st.game===i}"><span class="num">${esc(g.a)} @ ${esc(g.h)}</span><small>${esc(etat(g))}</small></button>`).join('');
+  const gs=D.days[st.day].games,fond=couleur('--card'); // couleurs d'équipes lisibles sur le fond des cartes
+  $('games').innerHTML=`<button class="g carte-match all" data-i="-1" aria-pressed="${st.game<0}"><span class="num">Top du jour</span><small>Tous les matchs</small></button>`+
+  gs.map((g,i)=>{const c=couleursMatch(g.a,g.h,fond);
+    return `<button class="g carte-match" data-i="${i}" aria-pressed="${st.game===i}" style="--eq-a:${c.a};--eq-h:${c.h}" aria-label="${esc(g.a)} à ${esc(g.h)}, ${esc(etat(g))}"><span class="eq">${pastilleEquipe(g.a,c.a)}${esc(g.a)}</span><span class="eq">${pastilleEquipe(g.h,c.h)}<span class="mute">@</span>${esc(g.h)}</span><span class="info"><span class="etat ${classeEtat(g)}">${esc(etat(g))}</span></span></button>`}).join('');
 }
 function renderTable(){
   const m=st.m,q=st.q.toLowerCase();
@@ -244,12 +223,18 @@ function renderTable(){
     $('match').innerHTML=`<span class="num">${esc(T[g.a].n)} @ ${esc(T[g.h].n)}</span><span>${esc(when(g.t))}${started(g)?' · '+esc(etat(g)):''} · bilans ${rec(g.a)} / ${rec(g.h)} · gardiens probables : ${esc(goalie(g.a))} / ${esc(goalie(g.h))}</span>`}
   const mx=Math.max(...r.map(x=>x[m]),.01);
   $('tbl').tBodies[0].innerHTML=r.map(x=>{const p=x.pl,id=x.ab+'|'+p[0];const toi=`${Math.floor(p[7]/60)}:${String(p[7]%60).padStart(2,'0')}`;
-    return `<tr data-id="${esc(id)}" class="${st.sel===id?'sel':''}"><td><b>${esc(p[0])}</b><small>${esc(x.ab)} ${x.home?'vs':'@'} ${esc(x.opp)} · ${esc(p[1])}</small></td><td><span class="pc"><i style="width:${Math.round(x[m]/mx*52)}px"></i><em>${pct(x[m])}</em></span>${x.src==='pre'?'<small>avant-match</small>':x.src==='after'?'<small>calculée après le début</small>':''}</td><td>${(1/x[m]).toFixed(2)}</td><td>${m==='g'&&x.bk?`<b class="${x.g*x.bk[0]-1>.05?'v-ok':''}">${x.bk[0].toFixed(2)}</b><small>marché ${pct(x.bk[1])}</small>`:''}</td><td>${x.spg.toFixed(1)}</td><td>${toi}</td><td>${p[3]} en ${p[2]} m</td><td>${p[8]}</td><td>${resultat(x,m)}</td></tr>`}).join('')||`<tr><td colspan="9" class="empty">Aucun joueur.</td></tr>`;
+    return `<tr data-id="${esc(id)}" class="${st.sel===id?'sel':''}"><td><b>${esc(p[0])}</b><small>${esc(x.ab)} ${x.home?'vs':'@'} ${esc(x.opp)} · ${esc(p[1])}</small></td><td><span class="pc"><i class="barre-proba ${classeProba(x[m])}" style="width:${Math.round(x[m]/mx*52)}px"></i><span class="proba ${classeProba(x[m])}">${pct(x[m])}</span></span>${x.src==='pre'?'<small>avant-match</small>':x.src==='after'?'<small>calculée après le début</small>':''}</td><td>${(1/x[m]).toFixed(2)}</td><td>${m==='g'&&x.bk?coteBk(x):''}</td><td>${x.spg.toFixed(1)}</td><td>${toi}</td><td>${p[3]} en ${p[2]} m</td><td>${p[8]}</td><td>${resultat(x,m)}</td></tr>`}).join('')||`<tr><td colspan="9" class="empty">Aucun joueur.</td></tr>`;
+}
+// Cellule « Cote bookmaker » : badge « valeur » si P(modèle) − proba implicite moyenne du marché ≥ 5 points,
+// texte atténué si ≤ −5 points (charte « Valeur »)
+function coteBk(x){
+  const e=x.g-x.bk[1];
+  return `<span class="cote"><b class="${e<=-.05?'mute':''}">${x.bk[0].toFixed(2)}</b>${e>=.05?'<span class="badge valeur">▲ valeur</span>':''}</span><small>marché ${pct(x.bk[1])}</small>`;
 }
 // Cellule « Résultat » : ✓/✗ selon le marché (but, passe ou point), vide si le match n'a pas commencé
 function resultat(x,m){
   if(x.rr==='absent')return '<small>n\'a pas joué</small>';
-  if(x.rr){const[g,a]=x.rr,v=m==='g'?g:m==='a'?a:g+a;return `<b class="${v?'r1':'r0'}">${v?'✓':'✗'}</b><small>${g} but${g>1?'s':''} · ${a} passe${a>1?'s':''}</small>`}
+  if(x.rr){const[g,a]=x.rr,v=m==='g'?g:m==='a'?a:g+a;return `${v?'<span class="badge reussi">✓ réussi</span>':'<span class="badge rate">✗ raté</span>'}<small>${g} but${g>1?'s':''} · ${a} passe${a>1?'s':''}</small>`}
   return x.go?'<small>en cours</small>':'';
 }
 function cur(){return rows.find(x=>x.ab+'|'+x.pl[0]===st.sel)}
@@ -263,9 +248,11 @@ function renderAna(){
   const o=parseFloat($('odds').value);
   if(!(o>1)){$('out').innerHTML='Entre la cote proposée pour voir si elle a de la valeur selon le modèle. Pour le marché buteur, la meilleure cote des bookmakers US est remplie automatiquement quand elle existe.';return}
   const p=x[st.am],ev=p*o-1;
-  $('out').innerHTML=`<span class="num ${ev>.05?'v-good':'v-bad'}">${ev>=0?'+':''}${Math.round(ev*100)} %</span>Valeur attendue pour 1 € misé. Le modèle dit ${pct(p)}, la cote dit ${pct(1/o)}. ${ev>.05?'Écart en faveur du pari, selon le modèle.':'Pas de valeur selon le modèle.'}`;
+  $('out').innerHTML=`<span class="num ${ev>.05?'positif':'mute'}">${ev>=0?'+':''}${Math.round(ev*100)} %</span>Valeur attendue pour 1 € misé. Le modèle dit ${pct(p)}, la cote dit ${pct(1/o)}. ${ev>.05?'Écart en faveur du pari, selon le modèle.':'Pas de valeur selon le modèle.'}`;
   
 }
+// ROI affiché : vert si positif (« +… »), orange si négatif (« -… »)
+const signe=v=>typeof v==='string'&&v[0]==='+'?'positif':typeof v==='string'&&v[0]==='-'?'negatif':'';
 function renderHist(){
   const L={g:'But',a:'Passe',p:'Point'},mk=st.hm;
   // Les pronos notés après le début du match (late) sont exclus de tout le bilan
@@ -279,14 +266,16 @@ function renderHist(){
   const[vb,nvb]=roi(done.filter(x=>x.p*best(x)>1.05),best),[vm,nvm]=roi(done.filter(x=>x.p*moy(x)>1.05),moy);
   $('kpis').innerHTML=[[all.length,'pronos du modèle'],[n,'matchs terminés'],[n?pct(w/n):'–','réussite réelle'],[n?pct(pm):'–','réussite annoncée'],
     [rb,`ROI meilleure cote US (${nb})`],[rm,`ROI cote moyenne US (${nm})`],[vb,`ROI « valeur », meilleure cote (${nvb})`],[vm,`ROI « valeur », cote moyenne (${nvm})`],
-    [exclus,'exclus : notés après le début du match']].map(([v,l])=>`<div><span class="num">${v}</span><small>${l}</small></div>`).join('');
+    [exclus,'exclus : notés après le début du match']].map(([v,l])=>`<div class="kpi"><span class="num ${signe(v)}">${v}</span><small>${l}</small></div>`).join('');
+  // Charte : avertissement tant que l'échantillon fait moins de 200 pronos terminés
+  $('kwarn').innerHTML=n<200?bandeau('alerte',`Seulement ${n} prono${n>1?'s':''} terminé${n>1?'s':''} : sous 200, la réussite et le ROI ne sont pas encore fiables.`):'';
   const B=[[0,.35,'< 35 %'],[.35,.45,'35-45 %'],[.45,.55,'45-55 %'],[.55,.7,'55-70 %'],[.7,1.01,'> 70 %']];
   $('cal').innerHTML=B.map(([a,b,l])=>{const s=done.filter(x=>x.p>=a&&x.p<b);if(!s.length)return '';
     const real=s.filter(x=>x.res===1).length/s.length,pred=s.reduce((t,x)=>t+x.p,0)/s.length;
     return `<div class="cr"><span>${l}</span><div class="t"><i style="width:${real*100}%"></i><b style="left:${pred*100}%"></b><span>${pct(real)} sur ${s.length}</span></div></div>`}).join('')||'<p class="note">Les premiers résultats arrivent le lendemain des premiers matchs.</p>';
-  const R={1:'✓',0:'✗',absent:'n\'a pas joué'};
+  const R={1:'<span class="badge reussi">✓ réussi</span>',0:'<span class="badge rate">✗ raté</span>',absent:'<span class="badge absent">n\'a pas joué</span>'};
   const list=[...tous].sort((a,b)=>b.date.localeCompare(a.date)||b.p-a.p).slice(0,60);
-  $('pl').innerHTML=list.length?list.map(x=>`<li><div><b>${esc(x.player)}</b> · ${L[x.m]} · ${pct(x.p)}${x.odds?` · cote ${Number(x.odds).toFixed(2)}`:''}<small>${esc(x.team)} vs ${esc(x.opp)} · ${esc(x.date)}${x.late?' · exclu du bilan : noté après le début du match':''}</small></div><span class="res r${esc(x.res)}">${x.res==null?'en attente':R[x.res]}</span></li>`).join(''):'<li class="empty">Aucun prono pour l\'instant : le premier passage automatique les ajoutera.</li>';
+  $('pl').innerHTML=list.length?list.map(x=>`<li><div><b>${esc(x.player)}</b> · ${L[x.m]} · ${pct(x.p)}${x.odds?` · cote ${Number(x.odds).toFixed(2)}`:''}<small>${esc(x.team)} vs ${esc(x.opp)} · ${esc(x.date)}${x.late?' · exclu du bilan : noté après le début du match':''}</small></div>${x.res==null?'<span class="badge attente">⏳ en attente</span>':R[x.res]}</li>`).join(''):'<li class="empty">Aucun prono pour l\'instant : le premier passage automatique les ajoutera.</li>';
 }
 
 document.addEventListener('click',async e=>{
@@ -309,6 +298,7 @@ $('odds').addEventListener('input',renderAna);
   const cr=D.credits?.left!=null?` Crédits de cotes restants ce mois-ci : ${D.credits.left} (relevé le ${D.credits.at}).`:'';
   $('stamp').textContent=`Mis à jour le ${D.updated||D.standingsDate} (heure de Paris). Sources : API officielle NHL, cotes The Odds API (bookmakers US).${cr}`;
   build();renderDays();renderGames();renderTable();renderAna();
+  surChangementTheme(renderGames); // thème changé : couleurs d'équipes recalculées
   try{pronos=await fetch('picks.json',{cache:'no-cache'}).then(r=>r.json())}catch(e){pronos=[]}
   renderHist();
 })();

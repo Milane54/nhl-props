@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Charte graphique · NHL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
+<script src="js/theme.js"></script>
+<script src="js/equipes.js"></script>
+<script src="js/vendor/chart.umd.min.js" defer></script>
+<script src="js/composants.js"></script>
+<style>
+/* Mise en page propre à cette page de référence (aucune couleur ici : uniquement des variables) */
+.tete { padding-block: var(--s6); }
+.tete .wrap { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between; }
+.tete h1 { font-size: clamp(36px, 8vw, 52px); }
+.tete p { margin: var(--s1) 0 0; color: var(--mute); font-size: 15px; }
+section.wrap { padding-block: var(--s6); }
+h2 { font-size: 28px; margin-bottom: var(--s3); }
+h3 { font-size: 20px; margin: var(--s6) 0 var(--s2); }
+.deux { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
+.panneau { border: 1px solid var(--line); border-radius: var(--r-carte); padding: var(--s4); }
+.panneau > h2 { font-size: 22px; }
+.nuancier { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s2); }
+.nuance { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-bouton); overflow: hidden; font-size: 13px; }
+.nuance i { display: block; height: 36px; background: var(--c); }
+.nuance div { padding: 6px var(--s2); }
+.nuance b { display: block; font-size: 14px; }
+.nuance.texte b { color: var(--c); }
+.nuance code { color: var(--mute); font-size: 12px; }
+.ligne { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.graph { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-carte); padding: var(--s3); height: 280px; }
+.nav-demo { border: 1px solid var(--line); border-radius: var(--r-carte); overflow: hidden; }
+</style>
+</head>
+<body>
+<header class="tete inverse"><div class="wrap">
+  <div><h1>Charte graphique</h1><p>Page de référence (non liée depuis le site) : couleurs et composants dans les deux thèmes.</p></div>
+  <button class="bouton-theme" type="button">Thème</button>
+</div></header>
+
+<section class="wrap">
+  <p class="note">Chaque panneau est forcé dans un thème. Sous chaque couleur de texte : son contraste sur <code>--card</code> (minimum 4,5:1), mesuré en direct.</p>
+  <div class="deux" id="panneaux"></div>
+</section>
+
+<section class="wrap">
+  <h2>Graphiques (Chart.js)</h2>
+  <p class="note">Données d'exemple, uniquement pour vérifier les couleurs. Les graphiques suivent le thème de la page et se redessinent quand on le change.</p>
+  <div class="deux" style="margin-top: var(--s3)">
+    <div><h3>Calibration</h3><div class="graph"><canvas id="g-calib" aria-label="Exemple de graphique de calibration"></canvas></div></div>
+    <div><h3>ROI dans le temps</h3><div class="graph"><canvas id="g-roi" aria-label="Exemple de courbe de ROI"></canvas></div></div>
+    <div><h3>Comparaison de deux équipes</h3><div class="graph"><canvas id="g-eq" aria-label="Exemple de comparaison d'équipes"></canvas></div></div>
+    <div><h3>Modèle contre marché</h3><div class="graph"><canvas id="g-mm" aria-label="Exemple modèle contre marché"></canvas></div></div>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>Navigation principale</h2>
+  <p class="note">En bas de l'écran sur téléphone, en haut sur ordinateur (ici affichée sans être fixée). Elle sera installée sur le site au Lot 2.</p>
+  <nav class="nav-principale nav-demo" aria-label="Exemple de navigation" style="margin-top: var(--s3)">
+    <ul>
+      <li><a href="#"><span class="ic" aria-hidden="true">🏒</span>Matchs</a></li>
+      <li><a href="#"><span class="ic" aria-hidden="true">🏆</span>Classements</a></li>
+      <li><a href="#" aria-current="page"><span class="ic" aria-hidden="true">🎯</span>Props</a></li>
+      <li><a href="#"><span class="ic" aria-hidden="true">📈</span>Fiabilité</a></li>
+      <li><a href="#"><span class="ic" aria-hidden="true">☰</span>Plus</a></li>
+    </ul>
+  </nav>
+</section>
+
+<footer class="pied">18+ · cotes à titre informatif · jouer comporte des risques</footer>
+
+<!-- Contenu d'un panneau : cloné deux fois (clair et sombre) -->
+<template id="modele-panneau">
+  <h2></h2>
+  <h3>Couleurs de base</h3><div class="nuancier" data-vars="bg card card-2 ink mute line blue red"></div>
+  <h3>Couleurs de sens</h3><div class="nuancier" data-vars="live good bad warn neutral model market"></div>
+
+  <h3>Cartes de match</h3>
+  <div class="ligne">
+    <div class="carte-match" data-a="DET" data-h="CHI" aria-pressed="true">
+      <div class="eq" data-eq="a"></div><div class="eq" data-eq="h"></div>
+      <div class="info"><span class="etat direct">En direct · 2e 12:41</span></div>
+    </div>
+    <div class="carte-match" data-a="EDM" data-h="ANA" data-sa="4" data-sh="2">
+      <div class="eq" data-eq="a"></div><div class="eq" data-eq="h"></div>
+      <div class="info"><span class="etat termine">Terminé</span></div>
+    </div>
+    <div class="carte-match" data-a="TOR" data-h="MTL">
+      <div class="eq" data-eq="a"></div><div class="eq" data-eq="h"></div>
+      <div class="info"><span class="etat a-venir">À venir · 01:00</span></div>
+    </div>
+  </div>
+  <p class="note">DET et CHI ont deux rouges proches : l'équipe à l'extérieur (DET) prend sa couleur secondaire.</p>
+
+  <h3>Pastilles d'état</h3>
+  <div class="ligne"><span class="etat a-venir">À venir</span><span class="etat direct">En direct</span><span class="etat termine">Terminé</span></div>
+
+  <h3>Badges</h3>
+  <div class="ligne">
+    <span class="badge valeur">▲ valeur</span><span class="badge reussi">✓ réussi</span><span class="badge rate">✗ raté</span>
+    <span class="badge attente">⏳ en attente</span><span class="badge absent">absent</span><span class="badge alerte">⚠ échantillon &lt; 200</span>
+    <span class="badge modele">modèle</span><span class="badge marche">marché</span>
+  </div>
+  <p class="note">Valeurs signées : <b class="positif">+12 %</b> · <b class="negatif">−8 %</b></p>
+
+  <h3>Cases de proba</h3>
+  <div class="ligne"><span class="proba p0">8 %</span><span class="proba p1">22 %</span><span class="proba p2">41 %</span><span class="proba p3">63 %</span></div>
+  <p class="note">&lt; 15 % neutre · 15-30 % bleu · 30-50 % modèle · ≥ 50 % vert</p>
+
+  <h3>Onglets et choix</h3>
+  <div class="onglets" role="tablist"><button role="tab" aria-selected="true">Buteur</button><button role="tab" aria-selected="false">Passe</button><button role="tab" aria-selected="false">Point</button></div>
+  <div class="puces" style="margin-top: var(--s2)"><button aria-pressed="false">Hier</button><button aria-pressed="true">Aujourd'hui</button><button aria-pressed="false">Demain</button></div>
+
+  <h3>Boutons</h3>
+  <div class="ligne"><button class="bouton">Action</button><button class="bouton discret">Secondaire</button><button class="bouton" disabled>Désactivé</button></div>
+
+  <h3>Tableau triable</h3>
+  <div class="scroll"><table class="tableau triable">
+    <thead><tr><th>Joueur</th><th>Proba but</th><th>Buts</th><th>Résultat</th></tr></thead>
+    <tbody>
+      <tr><td><b>Joueur A</b><small>EDM vs ANA · C</small></td><td data-v="52"><span class="proba p3">52 %</span></td><td>31</td><td data-v="1"><span class="badge reussi">✓ réussi</span></td></tr>
+      <tr><td><b>Joueur B</b><small>WPG vs DAL · L</small></td><td data-v="38"><span class="proba p2">38 %</span></td><td>26</td><td data-v="0"><span class="badge rate">✗ raté</span></td></tr>
+      <tr><td><b>Joueur C</b><small>NJD vs NSH · D</small></td><td data-v="12"><span class="proba p0">12 %</span></td><td>4</td><td data-v="-1"><span class="badge absent">absent</span></td></tr>
+      <tr><td><b>Joueur D</b><small>COL vs SEA · C</small></td><td data-v="24"><span class="proba p1">24 %</span></td><td>10</td><td data-v="-2"><span class="badge attente">⏳ en attente</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Chiffres clés</h3>
+  <div class="kpis"><div class="kpi"><span class="num">144</span><small>pronos du modèle</small></div><div class="kpi"><span class="num positif">+6 %</span><small>ROI (exemple)</small></div><div class="kpi"><span class="num negatif">−4 %</span><small>ROI (exemple)</small></div></div>
+
+  <h3>Bandeaux</h3>
+  <div style="display: grid; gap: var(--s2)" data-bandeaux></div>
+
+  <h3>Squelette de chargement</h3>
+  <div class="carte" style="display: grid; gap: var(--s2)"><span class="squelette" style="width: 60%"></span><span class="squelette"></span><span class="squelette" style="width: 80%"></span></div>
+</template>
+
+<script>
+// Construit les deux panneaux (clair et sombre) à partir du modèle
+{
+  const ROLES = { bg: 'fond de page', card: 'cartes', 'card-2': 'ligne alternée', ink: 'texte', mute: 'texte secondaire', line: 'bordures',
+    blue: 'liens, actions', red: 'buts, marque', live: 'en direct', good: 'réussi, positif', bad: 'raté, négatif', warn: 'avertissement',
+    neutral: 'en attente, à venir', model: 'modèle', market: 'bookmakers' };
+  const TEXTE = ['ink', 'mute', 'blue', 'red', 'live', 'good', 'bad', 'warn', 'neutral', 'model', 'market'];
+  // Contraste WCAG entre deux couleurs calculées « rgb(r, g, b) »
+  const lum = c => { const v = c.match(/[\d.]+/g).slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+  const contraste = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+
+  const tpl = document.getElementById('modele-panneau');
+  for (const [cls, titre] of [['force-clair', 'Thème clair'], ['force-sombre', 'Thème sombre']]) {
+    const p = document.createElement('div');
+    p.className = `panneau ${cls}`;
+    p.append(tpl.content.cloneNode(true));
+    p.querySelector('h2').textContent = titre;
+    document.getElementById('panneaux').append(p);
+    // Nuanciers : couleur réelle et contraste mesurés dans le panneau
+    for (const n of p.querySelectorAll('.nuancier')) {
+      n.innerHTML = n.dataset.vars.split(' ').map(v => `<div class="nuance${TEXTE.includes(v) ? ' texte' : ''}" style="--c:var(--${v})"><i></i><div><b>--${v}</b>${ROLES[v]}<br><code data-v="${v}"></code></div></div>`).join('');
+      for (const c of n.querySelectorAll('code')) {
+        const v = c.dataset.v, col = couleur('--' + v, p);
+        let t = col;
+        if (TEXTE.includes(v)) { const r = contraste(col, couleur('--card', p)); t += ` · ${r.toFixed(1)}:1 ${r >= 4.5 ? '✓' : '✗ trop faible'}`; }
+        c.textContent = t;
+      }
+    }
+    // Cartes de match avec les couleurs d'équipes
+    for (const m of p.querySelectorAll('.carte-match')) {
+      const { a, h } = m.dataset, c = couleursMatch(a, h);
+      m.style.setProperty('--eq-a', c.a); m.style.setProperty('--eq-h', c.h);
+      for (const e of m.querySelectorAll('.eq')) {
+        const cote = e.dataset.eq, s = m.dataset['s' + cote];
+        e.innerHTML = `${pastilleEquipe(m.dataset[cote], c[cote])}${m.dataset[cote]}${s != null ? `<span class="score${+s > +m.dataset[cote === 'a' ? 'sh' : 'sa'] ? ' but' : ''}">${s}</span>` : ''}`;
+      }
+    }
+    p.querySelector('[data-bandeaux]').innerHTML = bandeau('', 'Données du robot affichées : mise à jour il y a 12 min.') +
+      bandeau('alerte', 'Moins de 200 pronos terminés : le bilan n\'est pas encore fiable.') +
+      bandeau('erreur', 'Le direct est indisponible : affichage des dernières données du robot.');
+    // Onglets de démonstration
+    p.querySelector('.onglets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; for (const x of b.parentNode.children) x.setAttribute('aria-selected', x === b); });
+    p.querySelector('.puces').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x === b); });
+  }
+}
+</script>
+<script>
+// Graphiques d'exemple (après le chargement de Chart.js et composants.js)
+addEventListener('DOMContentLoaded', () => {
+  for (const t of document.querySelectorAll('table.triable')) rendreTriable(t);
+  // Calibration : diagonale « parfait » en pointillé neutre, points du modèle en violet
+  graphique(document.getElementById('g-calib'), () => ({
+    type: 'scatter',
+    data: { datasets: [
+      { type: 'line', label: 'Parfait', data: [{ x: 0, y: 0 }, { x: 100, y: 100 }], borderColor: couleur('--neutral'), borderDash: [6, 6], borderWidth: 1.5, pointRadius: 0 },
+      { label: 'Modèle', data: [{ x: 32, y: 29 }, { x: 40, y: 43 }, { x: 50, y: 47 }, { x: 62, y: 60 }, { x: 75, y: 79 }], backgroundColor: couleur('--model'), borderColor: couleur('--model'), pointRadius: 6 },
+    ] },
+    options: { maintainAspectRatio: false, scales: { x: { min: 0, max: 100, title: { display: true, text: 'Proba annoncée (%)' } }, y: { min: 0, max: 100, title: { display: true, text: 'Réussite réelle (%)' } } } },
+  }));
+
+  // ROI dans le temps : ligne 0 en --line, courbe verte au-dessus de 0, orange en dessous
+  const roi = [0, 4, 7, 3, -2, -5, -1, 2, 6, 9, 5, 8];
+  graphique(document.getElementById('g-roi'), () => ({
+    type: 'line',
+    data: { labels: roi.map((_, i) => `S${i + 1}`), datasets: [
+      { label: 'Zéro', data: roi.map(() => 0), borderColor: couleur('--line'), borderWidth: 1.5, pointRadius: 0 },
+      { label: 'ROI (%)', data: roi, borderWidth: 2.5, pointRadius: 0, tension: .25,
+        segment: { borderColor: s => (s.p0.parsed.y + s.p1.parsed.y) / 2 >= 0 ? couleur('--good') : couleur('--bad') } },
+    ] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false } } },
+  }));
+
+  // Comparaison de deux équipes : couleurs officielles (règle des couleurs proches appliquée)
+  graphique(document.getElementById('g-eq'), () => {
+    const c = couleursMatch('EDM', 'ANA', couleur('--card'));
+    return {
+      type: 'line',
+      data: { labels: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8'], datasets: [
+        { label: 'EDM · points', data: [2, 4, 4, 6, 8, 8, 10, 12], borderColor: c.a, backgroundColor: c.a, borderWidth: 2.5 },
+        { label: 'ANA · points', data: [0, 2, 4, 4, 5, 7, 7, 9], borderColor: c.h, backgroundColor: c.h, borderWidth: 2.5 },
+      ] },
+      options: { maintainAspectRatio: false },
+    };
+  });
+
+  // Modèle contre marché : modèle en violet, marché en bleu, résultat réel en --ink
+  graphique(document.getElementById('g-mm'), () => ({
+    type: 'bar',
+    data: { labels: ['Joueur A', 'Joueur B', 'Joueur C', 'Joueur D'], datasets: [
+      { label: 'Modèle (%)', data: [52, 45, 40, 33], backgroundColor: couleur('--model') },
+      { label: 'Marché (%)', data: [54, 41, 47, 30], backgroundColor: couleur('--market') },
+      { label: 'Réel (buts)', data: [100, 0, 0, 100], type: 'line', showLine: false, pointStyle: 'rectRot', pointRadius: 7, backgroundColor: couleur('--ink'), borderColor: couleur('--ink') },
+    ] },
+    options: { maintainAspectRatio: false, scales: { y: { min: 0, max: 110 } } },
+  }));
+});
+</script>
+</body>
+</html>

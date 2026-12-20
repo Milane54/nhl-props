@@ -1,0 +1,57 @@
+/* Composants réutilisables (à charger après js/theme.js).
+   - rendreTriable(table) : tri d'un tableau .tableau en cliquant sur les en-têtes.
+   - graphique(canvas, fabrique) : graphique Chart.js aux couleurs de la charte, redessiné au changement de thème.
+   - bandeau(type, texte) : HTML d'un bandeau d'info, d'alerte ou d'erreur. */
+(() => {
+  /* --- Tableau triable ---
+     Chaque <th> devient un bouton. Valeur de tri d'une cellule : data-v si présent, sinon son texte.
+     Nombres triés comme des nombres, le reste par ordre alphabétique français. */
+  window.rendreTriable = table => {
+    const ths = [...table.tHead.rows[0].cells];
+    ths.forEach((th, i) => {
+      th.innerHTML = `<button type="button">${th.innerHTML}</button>`;
+      th.firstChild.addEventListener('click', () => {
+        const desc = th.getAttribute('aria-sort') !== 'descending';
+        ths.forEach(x => x.removeAttribute('aria-sort'));
+        th.setAttribute('aria-sort', desc ? 'descending' : 'ascending');
+        const val = tr => { const c = tr.cells[i]; return c?.dataset.v ?? c?.textContent.trim() ?? ''; };
+        const rows = [...table.tBodies[0].rows].sort((x, y) => {
+          const a = val(x), b = val(y), na = parseFloat(a), nb = parseFloat(b);
+          const r = !isNaN(na) && !isNaN(nb) ? na - nb : a.localeCompare(b, 'fr');
+          return desc ? -r : r;
+        });
+        table.tBodies[0].append(...rows);
+      });
+    });
+  };
+
+  /* --- Graphiques Chart.js ---
+     fabrique() renvoie la configuration Chart.js ; elle est rappelée à chaque changement de thème,
+     et doit lire ses couleurs avec couleur('--…') (jamais de couleur écrite en dur). */
+  function reglagesCharte() {
+    if (!window.Chart) return;
+    Chart.defaults.color = couleur('--mute');               // textes des axes et légendes
+    Chart.defaults.borderColor = couleur('--line');         // grilles
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+    Chart.defaults.font.size = 13;
+    Chart.defaults.plugins.tooltip.backgroundColor = couleur('--ink');
+    Chart.defaults.plugins.tooltip.titleColor = couleur('--bg');
+    Chart.defaults.plugins.tooltip.bodyColor = couleur('--bg');
+    Chart.defaults.animation.duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200;
+  }
+  const graphiques = [];
+  window.graphique = (canvas, fabrique) => {
+    reglagesCharte();
+    const g = { canvas, fabrique, chart: new Chart(canvas, fabrique()) };
+    graphiques.push(g);
+    return g;
+  };
+  surChangementTheme(() => {
+    reglagesCharte();
+    for (const g of graphiques) { g.chart.destroy(); g.chart = new Chart(g.canvas, g.fabrique()); }
+  });
+
+  /* --- Bandeau --- */
+  const echap = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  window.bandeau = (type, texte) => `<div class="bandeau ${type || ''}" role="${type === 'erreur' ? 'alert' : 'status'}">${echap(texte)}</div>`;
+})();

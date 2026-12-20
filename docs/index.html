@@ -73,6 +73,7 @@ td small{color:var(--mute);display:block;font-size:12px}
 .pc{display:inline-grid;grid-template-columns:52px 42px;align-items:center;gap:6px;justify-content:end}
 .pc i{display:block;height:8px;border-radius:4px;background:var(--red)}
 .pc em{font-style:normal;font-weight:700}
+.v-ok{color:var(--good)}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
 </style>
 <section class="wrap">
@@ -82,7 +83,7 @@ td small{color:var(--mute);display:block;font-size:12px}
 <label><input type="checkbox" id="nod"> Sans défenseurs</label>
 </div>
 <div class="match" id="match"></div>
-<table class="stack" id="tbl"><thead><tr><th>Joueur</th><th>Proba</th><th>Cote juste</th><th>Tirs/m</th><th>Temps de glace</th><th>Buts saison</th><th>Buts PP</th></tr></thead><tbody></tbody></table>
+<table class="stack" id="tbl"><thead><tr><th>Joueur</th><th>Proba</th><th>Cote juste</th><th>Cote bookmaker</th><th>Tirs/m</th><th>Temps de glace</th><th>Buts saison</th><th>Buts PP</th></tr></thead><tbody></tbody></table>
 <p class="note">Joueurs avec au moins 5 matchs et 10 min de glace par match. Les blessés et les rotations ne sont pas détectés : vérifie les compositions avant de jouer.</p>
 </section>
 
@@ -148,7 +149,7 @@ td small{color:var(--mute);display:block;font-size:12px}
 </style>
 <section class="wrap hist">
 <h2>Pronos du modèle</h2>
-<p class="note" style="margin:-4px 0 14px">Chaque jour, le robot note tous les joueurs au-dessus de 30 % (but), 35 % (passe) et 55 % (point), puis lit les feuilles de match pour savoir s'ils ont réussi. Aucune action de ta part.</p>
+<p class="note" style="margin:-4px 0 14px">Chaque jour, le robot note tous les joueurs au-dessus de 30 % (but), 35 % (passe) et 55 % (point), puis lit les feuilles de match pour savoir s'ils ont réussi. Aucune action de ta part. ROI calculé avec la meilleure cote des bookmakers US, mise de 1 par prono ; « valeur » = pronos où proba × cote dépasse 1,05.</p>
 <div class="seg" id="hm" style="margin-bottom:14px"><button data-m="g" aria-pressed="true">But</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button><button data-m="all" aria-pressed="false">Tous</button></div>
 <div class="kpis" id="kpis"></div>
 <div class="cal"><h3>Le modèle est-il juste ?</h3><p>Barre bleue : taux réel de réussite. Trait rouge : probabilité moyenne annoncée. Sur 200 pronos ou plus par marché, les deux doivent se rejoindre.</p><div id="cal"></div></div>
@@ -181,6 +182,7 @@ code{font-size:14px;overflow-wrap:anywhere}
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct=x=>Math.round(x*100)+' %';
+const cle=n=>{const p=n.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\./g,' ').split(/\s+/).filter(Boolean);return p.length>1?p[0][0]+' '+p.slice(1).join(' '):p.join('')};
 const st={day:0,game:-1,m:'g',am:'g',q:'',nod:false,sel:null,hm:'g'};
 let D,T,AV,LG,rows=[],pronos=[];
 
@@ -205,7 +207,7 @@ function build(){
   const day=D.days[st.day];rows=[];
   day.games.forEach((g,gi)=>{
     for(const[ab,opp,home]of[[g.a,g.h,0],[g.h,g.a,1]])
-      for(const p of D.cs[ab].sk){if(p[2]<5||p[7]<600)continue;rows.push({...model(p,opp,home),pl:p,ab,opp,home,gi,t:g.t})}
+      for(const p of D.cs[ab].sk){if(p[2]<5||p[7]<600)continue;rows.push({...model(p,opp,home),pl:p,ab,opp,home,gi,t:g.t,bk:D.odds?.[String(g.id)]?.[cle(p[0])]})}
   });
 }
 function renderDays(){
@@ -225,7 +227,7 @@ function renderTable(){
     $('match').innerHTML=`<span class="num">${esc(T[g.a].n)} @ ${esc(T[g.h].n)}</span><span>${esc(when(g.t))} · bilans ${rec(g.a)} / ${rec(g.h)} · gardiens probables : ${esc(goalie(g.a))} / ${esc(goalie(g.h))}</span>`}
   const mx=Math.max(...r.map(x=>x[m]),.01);
   $('tbl').tBodies[0].innerHTML=r.map(x=>{const p=x.pl,id=x.ab+'|'+p[0];const toi=`${Math.floor(p[7]/60)}:${String(p[7]%60).padStart(2,'0')}`;
-    return `<tr data-id="${esc(id)}" class="${st.sel===id?'sel':''}"><td><b>${esc(p[0])}</b><small>${esc(x.ab)} ${x.home?'vs':'@'} ${esc(x.opp)} · ${esc(p[1])}</small></td><td><span class="pc"><i style="width:${Math.round(x[m]/mx*52)}px"></i><em>${pct(x[m])}</em></span></td><td>${(1/x[m]).toFixed(2)}</td><td>${x.spg.toFixed(1)}</td><td>${toi}</td><td>${p[3]} en ${p[2]} m</td><td>${p[8]}</td></tr>`}).join('')||`<tr><td colspan="7" class="empty">Aucun joueur.</td></tr>`;
+    return `<tr data-id="${esc(id)}" class="${st.sel===id?'sel':''}"><td><b>${esc(p[0])}</b><small>${esc(x.ab)} ${x.home?'vs':'@'} ${esc(x.opp)} · ${esc(p[1])}</small></td><td><span class="pc"><i style="width:${Math.round(x[m]/mx*52)}px"></i><em>${pct(x[m])}</em></span></td><td>${(1/x[m]).toFixed(2)}</td><td>${m==='g'&&x.bk?`<b class="${x.g*x.bk[0]-1>.05?'v-ok':''}">${x.bk[0].toFixed(2)}</b><small>marché ${pct(x.bk[1])}</small>`:''}</td><td>${x.spg.toFixed(1)}</td><td>${toi}</td><td>${p[3]} en ${p[2]} m</td><td>${p[8]}</td></tr>`}).join('')||`<tr><td colspan="8" class="empty">Aucun joueur.</td></tr>`;
 }
 function cur(){return rows.find(x=>x.ab+'|'+x.pl[0]===st.sel)}
 function renderAna(){
@@ -234,8 +236,9 @@ function renderAna(){
   $('aname').textContent=x.pl[0];
   $('awho').textContent=`${T[x.ab].n} ${x.home?'reçoit':'chez'} ${T[x.opp].n} · ${when(x.t)} · ${x.pl[3]} buts, ${x.pl[4]} passes en ${x.pl[2]} matchs`;
   $('atrio').innerHTML=[['g','But'],['a','Passe'],['p','Point']].map(([k,l])=>`<div><span class="num">${pct(x[k])}</span><small>${l} · cote juste ${(1/x[k]).toFixed(2)}</small></div>`).join('');
+  if(st.am==='g'&&x.bk&&st.pref!==st.sel){st.pref=st.sel;$('odds').value=x.bk[0].toFixed(2)}
   const o=parseFloat($('odds').value);
-  if(!(o>1)){$('out').innerHTML='Entre la cote proposée pour voir si elle a de la valeur selon le modèle.';return}
+  if(!(o>1)){$('out').innerHTML='Entre la cote proposée pour voir si elle a de la valeur selon le modèle. Pour le marché buteur, la meilleure cote des bookmakers US est remplie automatiquement quand elle existe.';return}
   const p=x[st.am],ev=p*o-1;
   $('out').innerHTML=`<span class="num ${ev>.05?'v-good':'v-bad'}">${ev>=0?'+':''}${Math.round(ev*100)} %</span>Valeur attendue pour 1 € misé. Le modèle dit ${pct(p)}, la cote dit ${pct(1/o)}. ${ev>.05?'Écart en faveur du pari, selon le modèle.':'Pas de valeur selon le modèle.'}`;
   
@@ -244,14 +247,15 @@ function renderHist(){
   const L={g:'But',a:'Passe',p:'Point'},mk=st.hm;
   const all=pronos.filter(x=>mk==='all'||x.m===mk),done=all.filter(x=>x.res===1||x.res===0),n=done.length;
   const w=done.filter(x=>x.res===1).length,pm=n?done.reduce((t,x)=>t+x.p,0)/n:0;
-  $('kpis').innerHTML=[[all.length,'pronos du modèle'],[n,'matchs terminés'],[n?pct(w/n):'–','réussite réelle'],[n?pct(pm):'–','réussite annoncée']].map(([v,l])=>`<div><span class="num">${v}</span><small>${l}</small></div>`).join('');
+  const wo=done.filter(x=>x.odds),gain=wo.reduce((t,x)=>t+(x.res?x.odds-1:-1),0),val=wo.filter(x=>x.p*x.odds>1.05),gv=val.reduce((t,x)=>t+(x.res?x.odds-1:-1),0);
+  $('kpis').innerHTML=[[all.length,'pronos du modèle'],[n,'matchs terminés'],[n?pct(w/n):'–','réussite réelle'],[n?pct(pm):'–','réussite annoncée'],[wo.length?(gain>=0?'+':'')+Math.round(gain/wo.length*100)+' %':'–',`ROI tous pronos avec cote (${wo.length})`],[val.length?(gv>=0?'+':'')+Math.round(gv/val.length*100)+' %':'–',`ROI pronos « valeur » (${val.length})`]].map(([v,l])=>`<div><span class="num">${v}</span><small>${l}</small></div>`).join('');
   const B=[[0,.35,'< 35 %'],[.35,.45,'35-45 %'],[.45,.55,'45-55 %'],[.55,.7,'55-70 %'],[.7,1.01,'> 70 %']];
   $('cal').innerHTML=B.map(([a,b,l])=>{const s=done.filter(x=>x.p>=a&&x.p<b);if(!s.length)return '';
     const real=s.filter(x=>x.res===1).length/s.length,pred=s.reduce((t,x)=>t+x.p,0)/s.length;
     return `<div class="cr"><span>${l}</span><div class="t"><i style="width:${real*100}%"></i><b style="left:${pred*100}%"></b><span>${pct(real)} sur ${s.length}</span></div></div>`}).join('')||'<p class="note">Les premiers résultats arrivent le lendemain des premiers matchs.</p>';
   const R={1:'✓',0:'✗',absent:'n\'a pas joué'};
   const list=[...all].sort((a,b)=>b.date.localeCompare(a.date)||b.p-a.p).slice(0,60);
-  $('pl').innerHTML=list.length?list.map(x=>`<li><div><b>${esc(x.player)}</b> · ${L[x.m]} · ${pct(x.p)}<small>${esc(x.team)} vs ${esc(x.opp)} · ${esc(x.date)}</small></div><span class="res r${esc(x.res)}">${x.res==null?'en attente':R[x.res]}</span></li>`).join(''):'<li class="empty">Aucun prono pour l\'instant : le premier passage automatique les ajoutera.</li>';
+  $('pl').innerHTML=list.length?list.map(x=>`<li><div><b>${esc(x.player)}</b> · ${L[x.m]} · ${pct(x.p)}${x.odds?` · cote ${Number(x.odds).toFixed(2)}`:''}<small>${esc(x.team)} vs ${esc(x.opp)} · ${esc(x.date)}</small></div><span class="res r${esc(x.res)}">${x.res==null?'en attente':R[x.res]}</span></li>`).join(''):'<li class="empty">Aucun prono pour l\'instant : le premier passage automatique les ajoutera.</li>';
 }
 
 document.addEventListener('click',async e=>{

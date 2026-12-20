@@ -5,7 +5,7 @@
 3. Enregistre les "pronos du modèle" (joueurs au-dessus des seuils) dans docs/picks.json.
 4. Règle les pronos des jours passés en lisant les feuilles de match (boxscore).
 """
-import json, math, os, sys, time, urllib.request
+import json, math, os, sys, time, unicodedata, urllib.parse, urllib.request
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -24,6 +24,56 @@ def get(path):
             if essai == 3:
                 raise
             time.sleep(3 * (essai + 1))
+
+
+def cle(nom):
+    """« Connor McDavid » ou « C. McDavid » -> « c mcdavid » pour faire correspondre les noms."""
+    nom = unicodedata.normalize("NFKD", nom).encode("ascii", "ignore").decode().lower().replace(".", " ")
+    parts = nom.split()
+    return (parts[0][0] + " " + " ".join(parts[1:])) if len(parts) > 1 else nom
+
+
+def cotes(games, anciennes):
+    """Cotes « buteur à tout moment » via The Odds API (bookmakers US). 1 crédit par match, une seule fois par match."""
+    key = os.environ.get("ODDS_API_KEY")
+    if not key:
+        return anciennes
+    base = "https://api.the-odds-api.com/v4/sports/icehockey_nhl"
+    try:
+        with urllib.request.urlopen(f"{base}/events?apiKey={urllib.parse.quote(key)}", timeout=30) as r:
+            events = json.load(r)
+    except Exception as e:
+        print("cotes : liste des matchs indisponible", e)
+        return anciennes
+    out = dict(anciennes)
+    for g in games:
+        gid = str(g["id"])
+        if out.get(gid):
+            continue  # déjà récupérées : on économise les crédits
+        ev = next((e for e in events if abs(datetime.fromisoformat(e["commence_time"].replace("Z", "+00:00")).timestamp()
+                   - datetime.fromisoformat(g["t"].replace("Z", "+00:00")).timestamp()) < 3 * 3600
+                   and g["hn"].split()[-1].lower() in e["home_team"].lower()), None)
+        if not ev:
+            continue
+        try:
+            url = f"{base}/events/{ev['id']}/odds?apiKey={urllib.parse.quote(key)}&regions=us&markets=player_goal_scorer_anytime&oddsFormat=decimal"
+            with urllib.request.urlopen(url, timeout=30) as r:
+                od = json.load(r)
+        except Exception as e:
+            print("cotes indisponibles pour", gid, e)
+            continue
+        prix = {}
+        for bk in od.get("bookmakers", []):
+            for mk in bk.get("markets", []):
+                for o in mk.get("outcomes", []):
+                    if o.get("name") == "No":
+                        continue
+                    joueur = o.get("description") or o.get("name")
+                    if joueur and o.get("price", 0) > 1:
+                        prix.setdefault(cle(joueur), []).append(o["price"])
+        if prix:  # [meilleure cote, probabilité implicite moyenne, nb de bookmakers]
+            out[gid] = {k: [max(v), round(sum(1 / x for x in v) / len(v), 4), len(v)] for k, v in prix.items()}
+    return out
 
 
 def lire(nom, defaut):
@@ -84,7 +134,12 @@ def main():
             "go": [[g["firstName"]["default"][0] + ". " + g["lastName"]["default"], g.get("gamesStarted", 0),
                     round(g.get("savePercentage") or 0, 3)] for g in s["goalies"]]}
 
-    ecrire("data.json", {"updated": datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d %H:%M"),
+    ancien = lire("data.json", {})
+    jour_games = [dict(g, hn=teams[g["h"]]["n"]) for d in days if d["date"] == jour.isoformat() for g in d["games"]]
+    odds = {k: v for k, v in (ancien.get("odds") or {}).items() if any(str(g["id"]) == k for d in days for g in d["games"])}
+    odds = cotes(jour_games, odds)
+
+    ecrire("data.json", {"odds": odds, "updated": datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d %H:%M"),
                          "standingsDate": st["standings"][0].get("date", jour.isoformat()),
                          "days": days, "teams": teams, "cs": cs})
 
@@ -106,11 +161,19 @@ def main():
                     for m, seuil in SEUILS.items():
                         pid = f'{g["id"]}-{p[9]}-{m}'
                         if pr[m] >= seuil and pid not in deja:
-                            picks.append({"id": pid, "date": d["date"], "game": g["id"], "pid": p[9], "player": p[0],
+                            c = odds.get(str(g["id"]), {}).get(cle(p[0])) if m == "g" else None
+                            picks.append({"odds": c[0] if c else None, "mkt": c[1] if c else None, "id": pid, "date": d["date"], "game": g["id"], "pid": p[9], "player": p[0],
                                           "team": ab, "opp": opp, "m": m, "p": round(pr[m], 4), "res": None})
                             deja.add(pid); ajoutes += 1
 
     # --- règlement des pronos des matchs terminés ---
+    # complète la cote des pronos du jour notés avant la sortie des cotes
+    for x in picks:
+        if x["m"] == "g" and x.get("odds") is None and x["res"] is None:
+            c = odds.get(str(x["game"]), {}).get(cle(x["player"]))
+            if c:
+                x["odds"], x["mkt"] = c[0], c[1]
+
     regles = 0
     for gid in sorted({x["game"] for x in picks if x["res"] is None}):
         try:

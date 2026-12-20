@@ -1,0 +1,28 @@
+# TEMPORAIRE (Lot 2) : télécharge des réponses réelles de l'API NHL dans tests/fixtures pour tester les pages
+# sans réseau. Lecture seule côté NHL. Sera supprimé après usage.
+name: Fixtures API NHL
+on:
+  push:
+    branches: [claude/nifty-pasteur-r3skjx]
+    paths: [.github/workflows/fixtures.yml]
+permissions:
+  contents: write
+jobs:
+  fx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p tests/fixtures/v1/score tests/fixtures/v1/gamecenter
+          A="https://api-web.nhle.com/v1"
+          J=$(TZ=America/New_York date +%F); H=$(TZ=America/New_York date -d yesterday +%F); D=$(TZ=America/New_York date -d tomorrow +%F)
+          for d in $H $J $D; do curl -sfL "$A/score/$d" -o tests/fixtures/v1/score/$d.json; done
+          # un match terminé d'hier, un match d'aujourd'hui (en cours ou terminé si possible)
+          F=$(python3 -c "import json;g=[x for x in json.load(open('tests/fixtures/v1/score/$H.json'))['games'] if x['gameState'] in ('OFF','FINAL')];print(g[0]['id'] if g else '')")
+          L=$(python3 -c "import json;g=json.load(open('tests/fixtures/v1/score/$J.json'))['games'];o=[x for x in g if x['gameState'] in ('LIVE','CRIT')] or [x for x in g if x['gameState'] in ('OFF','FINAL')];print(o[0]['id'] if o else '')")
+          for id in $F $L; do mkdir -p tests/fixtures/v1/gamecenter/$id
+            for p in landing play-by-play boxscore right-rail; do curl -sfL "$A/gamecenter/$id/$p" -o tests/fixtures/v1/gamecenter/$id/$p.json; done; done
+          echo "hier $H ($F) · aujourd'hui $J ($L) · demain $D"; ls -R tests/fixtures | head -40
+          git config user.name "nhl-bot"; git config user.email "nhl-bot@users.noreply.github.com"
+          git add tests/fixtures && git commit -qm "Fixtures API NHL ($J)" && git push origin HEAD:${GITHUB_REF_NAME}

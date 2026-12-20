@@ -83,7 +83,7 @@ td small{color:var(--mute);display:block;font-size:12px}
 <label><input type="checkbox" id="nod"> Sans défenseurs</label>
 </div>
 <div class="match" id="match"></div>
-<table class="stack" id="tbl"><thead><tr><th>Joueur</th><th>Proba</th><th>Cote juste</th><th>Cote bookmaker</th><th>Tirs/m</th><th>Temps de glace</th><th>Buts saison</th><th>Buts PP</th></tr></thead><tbody></tbody></table>
+<table class="stack" id="tbl"><thead><tr><th>Joueur</th><th>Proba</th><th>Cote juste</th><th>Cote bookmaker</th><th>Tirs/m</th><th>Temps de glace</th><th>Buts saison</th><th>Buts PP</th><th>Résultat</th></tr></thead><tbody></tbody></table>
 <p class="note">Joueurs avec au moins 5 matchs et 10 min de glace par match. Les blessés et les rotations ne sont pas détectés : vérifie les compositions avant de jouer.</p>
 </section>
 
@@ -149,7 +149,7 @@ td small{color:var(--mute);display:block;font-size:12px}
 </style>
 <section class="wrap hist">
 <h2>Pronos du modèle</h2>
-<p class="note" style="margin:-4px 0 14px">Chaque jour, le robot note tous les joueurs au-dessus de 30 % (but), 35 % (passe) et 55 % (point), puis lit les feuilles de match pour savoir s'ils ont réussi. Aucune action de ta part. ROI calculé avec la meilleure cote des bookmakers US, mise de 1 par prono ; « valeur » = pronos où proba × cote dépasse 1,05.</p>
+<p class="note" style="margin:-4px 0 14px">Chaque jour, le robot note tous les joueurs au-dessus de 30 % (but), 35 % (passe) et 55 % (point), puis lit les feuilles de match pour savoir s'ils ont réussi. Aucune action de ta part. Seuls les matchs pas encore commencés au moment du passage sont notés. ROI pour une mise de 1 par prono, calculé avec des cotes de bookmakers US (pas accessibles depuis la France) : la meilleure cote (un seul bookmaker, optimiste) et la cote moyenne (plus réaliste). « Valeur » = pronos où proba × cote dépasse 1,05.</p>
 <div class="seg" id="hm" style="margin-bottom:14px"><button data-m="g" aria-pressed="true">But</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button><button data-m="all" aria-pressed="false">Tous</button></div>
 <div class="kpis" id="kpis"></div>
 <div class="cal"><h3>Le modèle est-il juste ?</h3><p>Barre bleue : taux réel de réussite. Trait rouge : probabilité moyenne annoncée. Sur 200 pronos ou plus par marché, les deux doivent se rejoindre.</p><div id="cal"></div></div>
@@ -203,11 +203,28 @@ const when=t=>new Date(t).toLocaleString('fr-FR',{timeZone:'Europe/Paris',weekda
 const goalie=ab=>{const g=[...D.cs[ab].go].sort((x,y)=>y[1]-x[1])[0];return g?`${g[0]} (${(g[2]*100).toFixed(1)} %)`:'?'};
 const rec=ab=>{const t=T[ab];return `${t.w}-${t.l}-${t.ot}`};
 
+// Match commencé ? (état NHL au dernier passage du robot, ou heure de début dépassée)
+const started=g=>(g.st&&!['FUT','PRE'].includes(g.st))||new Date(g.t)<Date.now();
+const fini=g=>['OFF','FINAL'].includes(g.st)||!!D.res?.[String(g.id)];
+// Texte d'état d'un match : heure, « Commencé » ou « Terminé 2-3 » (score extérieur-domicile)
+function etat(g){
+  const r=D.res?.[String(g.id)];
+  if(fini(g)){const s=r?.s||[g.sa,g.sh];return s[0]!=null?`Terminé ${s[0]}-${s[1]}`:'Terminé'}
+  if(started(g))return 'Commencé'+(g.sa!=null?` · ${g.sa}-${g.sh} au dernier passage`:'');
+  return when(g.t);
+}
 function build(){
   const day=D.days[st.day];rows=[];
   day.games.forEach((g,gi)=>{
+    const go=started(g),fz=D.pre?.[String(g.id)],rs=D.res?.[String(g.id)];
     for(const[ab,opp,home]of[[g.a,g.h,0],[g.h,g.a,1]])
-      for(const p of D.cs[ab].sk){if(p[2]<5||p[7]<600)continue;rows.push({...model(p,opp,home),pl:p,ab,opp,home,gi,t:g.t,bk:D.odds?.[String(g.id)]?.[cle(p[0])]})}
+      for(const p of D.cs[ab].sk){if(p[2]<5||p[7]<600)continue;
+        let pr=model(p,opp,home),src='';
+        // Match commencé : on affiche les probas figées avant le match quand le robot les a gardées
+        if(go){const f=fz?.[String(p[9])];if(f){pr={...pr,g:f[0],a:f[1],p:f[2]};src='pre'}else src='after'}
+        // Résultat réel du joueur si le match est terminé : [buts, passes], ou « absent »
+        const rr=rs?(rs.pl?.[String(p[9])]||'absent'):null;
+        rows.push({...pr,pl:p,ab,opp,home,gi,t:g.t,go,src,rr,bk:D.odds?.[String(g.id)]?.[cle(p[0])]})}
   });
 }
 function renderDays(){
@@ -216,7 +233,7 @@ function renderDays(){
 function renderGames(){
   const gs=D.days[st.day].games;
   $('games').innerHTML=`<button class="g all" data-i="-1" aria-pressed="${st.game<0}"><span class="num">Top du jour</span><small>Tous les matchs</small></button>`+
-  gs.map((g,i)=>`<button class="g" data-i="${i}" aria-pressed="${st.game===i}"><span class="num">${esc(g.a)} @ ${esc(g.h)}</span><small>${esc(when(g.t))}</small></button>`).join('');
+  gs.map((g,i)=>`<button class="g" data-i="${i}" aria-pressed="${st.game===i}"><span class="num">${esc(g.a)} @ ${esc(g.h)}</span><small>${esc(etat(g))}</small></button>`).join('');
 }
 function renderTable(){
   const m=st.m,q=st.q.toLowerCase();
@@ -224,10 +241,16 @@ function renderTable(){
   r.sort((a,b)=>b[m]-a[m]);if(st.game<0)r=r.slice(0,40);
   if(st.game<0){$('match').innerHTML=`<span class="num">Les 40 meilleures probabilités</span><span>tous les matchs du jour</span>`}
   else{const g=D.days[st.day].games[st.game];
-    $('match').innerHTML=`<span class="num">${esc(T[g.a].n)} @ ${esc(T[g.h].n)}</span><span>${esc(when(g.t))} · bilans ${rec(g.a)} / ${rec(g.h)} · gardiens probables : ${esc(goalie(g.a))} / ${esc(goalie(g.h))}</span>`}
+    $('match').innerHTML=`<span class="num">${esc(T[g.a].n)} @ ${esc(T[g.h].n)}</span><span>${esc(when(g.t))}${started(g)?' · '+esc(etat(g)):''} · bilans ${rec(g.a)} / ${rec(g.h)} · gardiens probables : ${esc(goalie(g.a))} / ${esc(goalie(g.h))}</span>`}
   const mx=Math.max(...r.map(x=>x[m]),.01);
   $('tbl').tBodies[0].innerHTML=r.map(x=>{const p=x.pl,id=x.ab+'|'+p[0];const toi=`${Math.floor(p[7]/60)}:${String(p[7]%60).padStart(2,'0')}`;
-    return `<tr data-id="${esc(id)}" class="${st.sel===id?'sel':''}"><td><b>${esc(p[0])}</b><small>${esc(x.ab)} ${x.home?'vs':'@'} ${esc(x.opp)} · ${esc(p[1])}</small></td><td><span class="pc"><i style="width:${Math.round(x[m]/mx*52)}px"></i><em>${pct(x[m])}</em></span></td><td>${(1/x[m]).toFixed(2)}</td><td>${m==='g'&&x.bk?`<b class="${x.g*x.bk[0]-1>.05?'v-ok':''}">${x.bk[0].toFixed(2)}</b><small>marché ${pct(x.bk[1])}</small>`:''}</td><td>${x.spg.toFixed(1)}</td><td>${toi}</td><td>${p[3]} en ${p[2]} m</td><td>${p[8]}</td></tr>`}).join('')||`<tr><td colspan="8" class="empty">Aucun joueur.</td></tr>`;
+    return `<tr data-id="${esc(id)}" class="${st.sel===id?'sel':''}"><td><b>${esc(p[0])}</b><small>${esc(x.ab)} ${x.home?'vs':'@'} ${esc(x.opp)} · ${esc(p[1])}</small></td><td><span class="pc"><i style="width:${Math.round(x[m]/mx*52)}px"></i><em>${pct(x[m])}</em></span>${x.src==='pre'?'<small>avant-match</small>':x.src==='after'?'<small>calculée après le début</small>':''}</td><td>${(1/x[m]).toFixed(2)}</td><td>${m==='g'&&x.bk?`<b class="${x.g*x.bk[0]-1>.05?'v-ok':''}">${x.bk[0].toFixed(2)}</b><small>marché ${pct(x.bk[1])}</small>`:''}</td><td>${x.spg.toFixed(1)}</td><td>${toi}</td><td>${p[3]} en ${p[2]} m</td><td>${p[8]}</td><td>${resultat(x,m)}</td></tr>`}).join('')||`<tr><td colspan="9" class="empty">Aucun joueur.</td></tr>`;
+}
+// Cellule « Résultat » : ✓/✗ selon le marché (but, passe ou point), vide si le match n'a pas commencé
+function resultat(x,m){
+  if(x.rr==='absent')return '<small>n\'a pas joué</small>';
+  if(x.rr){const[g,a]=x.rr,v=m==='g'?g:m==='a'?a:g+a;return `<b class="${v?'r1':'r0'}">${v?'✓':'✗'}</b><small>${g} but${g>1?'s':''} · ${a} passe${a>1?'s':''}</small>`}
+  return x.go?'<small>en cours</small>':'';
 }
 function cur(){return rows.find(x=>x.ab+'|'+x.pl[0]===st.sel)}
 function renderAna(){
@@ -245,17 +268,25 @@ function renderAna(){
 }
 function renderHist(){
   const L={g:'But',a:'Passe',p:'Point'},mk=st.hm;
-  const all=pronos.filter(x=>mk==='all'||x.m===mk),done=all.filter(x=>x.res===1||x.res===0),n=done.length;
+  // Les pronos notés après le début du match (late) sont exclus de tout le bilan
+  const tous=pronos.filter(x=>mk==='all'||x.m===mk),exclus=tous.filter(x=>x.late).length;
+  const all=tous.filter(x=>!x.late),done=all.filter(x=>x.res===1||x.res===0),n=done.length;
   const w=done.filter(x=>x.res===1).length,pm=n?done.reduce((t,x)=>t+x.p,0)/n:0;
-  const wo=done.filter(x=>x.odds),gain=wo.reduce((t,x)=>t+(x.res?x.odds-1:-1),0),val=wo.filter(x=>x.p*x.odds>1.05),gv=val.reduce((t,x)=>t+(x.res?x.odds-1:-1),0);
-  $('kpis').innerHTML=[[all.length,'pronos du modèle'],[n,'matchs terminés'],[n?pct(w/n):'–','réussite réelle'],[n?pct(pm):'–','réussite annoncée'],[wo.length?(gain>=0?'+':'')+Math.round(gain/wo.length*100)+' %':'–',`ROI tous pronos avec cote (${wo.length})`],[val.length?(gv>=0?'+':'')+Math.round(gv/val.length*100)+' %':'–',`ROI pronos « valeur » (${val.length})`]].map(([v,l])=>`<div><span class="num">${v}</span><small>${l}</small></div>`).join('');
+  // ROI (mise de 1 par prono) avec deux cotes : la meilleure d'un seul bookmaker US, et la cote moyenne US (= 1 / proba implicite moyenne)
+  const roi=(liste,cote)=>{const l=liste.filter(x=>cote(x)>1);if(!l.length)return['–',0];const g=l.reduce((t,x)=>t+(x.res?cote(x)-1:-1),0);return[(g>=0?'+':'')+Math.round(g/l.length*100)+' %',l.length]};
+  const best=x=>x.odds||0,moy=x=>x.mkt?1/x.mkt:0;
+  const[rb,nb]=roi(done,best),[rm,nm]=roi(done,moy);
+  const[vb,nvb]=roi(done.filter(x=>x.p*best(x)>1.05),best),[vm,nvm]=roi(done.filter(x=>x.p*moy(x)>1.05),moy);
+  $('kpis').innerHTML=[[all.length,'pronos du modèle'],[n,'matchs terminés'],[n?pct(w/n):'–','réussite réelle'],[n?pct(pm):'–','réussite annoncée'],
+    [rb,`ROI meilleure cote US (${nb})`],[rm,`ROI cote moyenne US (${nm})`],[vb,`ROI « valeur », meilleure cote (${nvb})`],[vm,`ROI « valeur », cote moyenne (${nvm})`],
+    [exclus,'exclus : notés après le début du match']].map(([v,l])=>`<div><span class="num">${v}</span><small>${l}</small></div>`).join('');
   const B=[[0,.35,'< 35 %'],[.35,.45,'35-45 %'],[.45,.55,'45-55 %'],[.55,.7,'55-70 %'],[.7,1.01,'> 70 %']];
   $('cal').innerHTML=B.map(([a,b,l])=>{const s=done.filter(x=>x.p>=a&&x.p<b);if(!s.length)return '';
     const real=s.filter(x=>x.res===1).length/s.length,pred=s.reduce((t,x)=>t+x.p,0)/s.length;
     return `<div class="cr"><span>${l}</span><div class="t"><i style="width:${real*100}%"></i><b style="left:${pred*100}%"></b><span>${pct(real)} sur ${s.length}</span></div></div>`}).join('')||'<p class="note">Les premiers résultats arrivent le lendemain des premiers matchs.</p>';
   const R={1:'✓',0:'✗',absent:'n\'a pas joué'};
-  const list=[...all].sort((a,b)=>b.date.localeCompare(a.date)||b.p-a.p).slice(0,60);
-  $('pl').innerHTML=list.length?list.map(x=>`<li><div><b>${esc(x.player)}</b> · ${L[x.m]} · ${pct(x.p)}${x.odds?` · cote ${Number(x.odds).toFixed(2)}`:''}<small>${esc(x.team)} vs ${esc(x.opp)} · ${esc(x.date)}</small></div><span class="res r${esc(x.res)}">${x.res==null?'en attente':R[x.res]}</span></li>`).join(''):'<li class="empty">Aucun prono pour l\'instant : le premier passage automatique les ajoutera.</li>';
+  const list=[...tous].sort((a,b)=>b.date.localeCompare(a.date)||b.p-a.p).slice(0,60);
+  $('pl').innerHTML=list.length?list.map(x=>`<li><div><b>${esc(x.player)}</b> · ${L[x.m]} · ${pct(x.p)}${x.odds?` · cote ${Number(x.odds).toFixed(2)}`:''}<small>${esc(x.team)} vs ${esc(x.opp)} · ${esc(x.date)}${x.late?' · exclu du bilan : noté après le début du match':''}</small></div><span class="res r${esc(x.res)}">${x.res==null?'en attente':R[x.res]}</span></li>`).join(''):'<li class="empty">Aucun prono pour l\'instant : le premier passage automatique les ajoutera.</li>';
 }
 
 document.addEventListener('click',async e=>{
@@ -273,7 +304,10 @@ $('odds').addEventListener('input',renderAna);
 
 (async()=>{
   try{D=await fetch('data.json',{cache:'no-cache'}).then(r=>r.json())}catch(e){$('match').textContent='Données introuvables.';return}
-  prep();$('stamp').textContent=`Mis à jour le ${D.updated||D.standingsDate} (heure de Paris).`;
+  prep();
+  // Source, heure de mise à jour et crédits restants de The Odds API (lus par le robot, jamais appelés depuis le navigateur)
+  const cr=D.credits?.left!=null?` Crédits de cotes restants ce mois-ci : ${D.credits.left} (relevé le ${D.credits.at}).`:'';
+  $('stamp').textContent=`Mis à jour le ${D.updated||D.standingsDate} (heure de Paris). Sources : API officielle NHL, cotes The Odds API (bookmakers US).${cr}`;
   build();renderDays();renderGames();renderTable();renderAna();
   try{pronos=await fetch('picks.json',{cache:'no-cache'}).then(r=>r.json())}catch(e){pronos=[]}
   renderHist();

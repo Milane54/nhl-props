@@ -33,14 +33,24 @@ def cle(nom):
     return (parts[0][0] + " " + " ".join(parts[1:])) if len(parts) > 1 else nom
 
 
-def cotes(games, anciennes):
-    """Cotes « buteur à tout moment » via The Odds API (bookmakers US). 1 crédit par match, une seule fois par match."""
+def credits_lus(r, credits):
+    """Lit les en-têtes de The Odds API qui donnent les crédits restants et utilisés ce mois-ci."""
+    reste, utilise = r.headers.get("x-requests-remaining"), r.headers.get("x-requests-used")
+    if reste is not None:
+        credits.update({"left": int(float(reste)), "used": int(float(utilise or 0)),
+                        "at": datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d %H:%M")})
+
+
+def cotes(games, anciennes, credits):
+    """Cotes « buteur à tout moment » via The Odds API (bookmakers US). 1 crédit par match, une seule fois par match.
+    `credits` est mis à jour avec les crédits restants lus dans les réponses (la liste des matchs est gratuite)."""
     key = os.environ.get("ODDS_API_KEY")
     if not key:
         return anciennes
     base = "https://api.the-odds-api.com/v4/sports/icehockey_nhl"
     try:
         with urllib.request.urlopen(f"{base}/events?apiKey={urllib.parse.quote(key)}", timeout=30) as r:
+            credits_lus(r, credits)
             events = json.load(r)
     except Exception as e:
         print("cotes : liste des matchs indisponible", e)
@@ -58,6 +68,7 @@ def cotes(games, anciennes):
         try:
             url = f"{base}/events/{ev['id']}/odds?apiKey={urllib.parse.quote(key)}&regions=us&markets=player_goal_scorer_anytime&oddsFormat=decimal"
             with urllib.request.urlopen(url, timeout=30) as r:
+                credits_lus(r, credits)
                 od = json.load(r)
         except Exception as e:
             print("cotes indisponibles pour", gid, e)
@@ -113,7 +124,21 @@ def modele(p, opp, home, teams, av, lg):
     return {"g": 1 - math.exp(-lg_), "a": 1 - math.exp(-la), "p": 1 - math.exp(-(lg_ + la))}
 
 
+A_VENIR = {"FUT", "PRE"}          # états NHL d'un match pas encore commencé
+TERMINE = {"OFF", "FINAL"}         # états NHL d'un match terminé
+
+
+def debut(g):
+    return datetime.fromisoformat(g["t"].replace("Z", "+00:00"))
+
+
+def pas_commence(g, maintenant):
+    """Vrai seulement si le match n'a pas commencé : état NHL « à venir » ET heure de début dans le futur."""
+    return g.get("st", "FUT") in A_VENIR and debut(g) > maintenant
+
+
 def main():
+    maintenant = datetime.now(ZoneInfo("UTC"))
     jour = datetime.now(ZoneInfo("America/New_York")).date()
     st = get("/standings/now")
     teams = {t["teamAbbrev"]["default"]: {
@@ -121,8 +146,17 @@ def main():
         "w": t["wins"], "l": t["losses"], "ot": t["otLosses"],
         "l10": f'{t["l10Wins"]}-{t["l10Losses"]}-{t["l10OtLosses"]}'} for t in st["standings"]}
     sc = get(f"/schedule/{jour.isoformat()}")
-    days = [{"date": d["date"], "games": [{"id": g["id"], "t": g["startTimeUTC"], "a": g["awayTeam"]["abbrev"],
-             "h": g["homeTeam"]["abbrev"]} for g in d["games"]]} for d in sc["gameWeek"] if d["games"]][:2]
+
+    def match(g):
+        """Un match du calendrier : id, heure, équipes, état (st) et score s'il a commencé (sa = extérieur, sh = domicile)."""
+        m = {"id": g["id"], "t": g["startTimeUTC"], "a": g["awayTeam"]["abbrev"], "h": g["homeTeam"]["abbrev"],
+             "st": g.get("gameState", "FUT")}
+        if "score" in g["awayTeam"] and "score" in g["homeTeam"]:
+            m["sa"], m["sh"] = g["awayTeam"]["score"], g["homeTeam"]["score"]
+        return m
+
+    days = [{"date": d["date"], "games": [match(g) for g in d["games"]]} for d in sc["gameWeek"] if d["games"]][:2]
+    ids = {str(g["id"]) for d in days for g in d["games"]}
 
     cs = {}
     for ab in sorted({g[k] for d in days for g in d["games"] for k in "ah"}):
@@ -136,23 +170,47 @@ def main():
 
     ancien = lire("data.json", {})
     jour_games = [dict(g, hn=teams[g["h"]]["n"]) for d in days if d["date"] == jour.isoformat() for g in d["games"]]
-    odds = {k: v for k, v in (ancien.get("odds") or {}).items() if any(str(g["id"]) == k for d in days for g in d["games"])}
-    odds = cotes(jour_games, odds)
+    odds = {k: v for k, v in (ancien.get("odds") or {}).items() if k in ids}
+    credits = dict(ancien.get("credits") or {})
+    odds = cotes(jour_games, odds, credits)
 
-    ecrire("data.json", {"odds": odds, "updated": datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d %H:%M"),
-                         "standingsDate": st["standings"][0].get("date", jour.isoformat()),
-                         "days": days, "teams": teams, "cs": cs})
-
-    # --- pronos du modèle pour aujourd'hui (seulement le jour NHL courant) ---
-    picks = lire("picks.json", [])
-    deja = {x["id"] for x in picks}
+    # --- probabilités « avant-match » figées ---
+    # Tant qu'un match n'a pas commencé, on (re)calcule et on garde les probas de chaque joueur.
+    # Dès qu'il commence, on ne les touche plus : la page affiche ce que le modèle disait AVANT le match,
+    # et pas des probas recalculées avec des stats qui incluent déjà ce match.
     lg = sum(t["ga"] for t in teams.values()) / sum(t["gp"] for t in teams.values())
     av = moyennes(cs)
-    ajoutes = 0
+    pre = {k: v for k, v in (ancien.get("pre") or {}).items() if k in ids}
+    for d in days:
+        for g in d["games"]:
+            if not pas_commence(g, maintenant):
+                continue
+            figees = {}
+            for ab, opp, home in ((g["a"], g["h"], 0), (g["h"], g["a"], 1)):
+                for p in cs[ab]["sk"]:
+                    if p[7] < 600:
+                        continue
+                    pr = modele(p, opp, home, teams, av, lg)
+                    figees[str(p[9])] = [round(pr["g"], 4), round(pr["a"], 4), round(pr["p"], 4)]
+            pre[str(g["id"])] = figees
+
+    data = {"odds": odds, "updated": datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d %H:%M"),
+            "standingsDate": st["standings"][0].get("date", jour.isoformat()),
+            "days": days, "teams": teams, "cs": cs, "pre": pre, "credits": credits,
+            "res": {k: v for k, v in (ancien.get("res") or {}).items() if k in ids}}
+    ecrire("data.json", data)  # écrit une première fois : si la suite plante, les données du jour sont quand même là
+
+    # --- pronos du modèle pour aujourd'hui : UNIQUEMENT les matchs pas encore commencés ---
+    picks = lire("picks.json", [])
+    deja = {x["id"] for x in picks}
+    ajoutes = ignores = 0
     for d in days:
         if d["date"] != jour.isoformat():
             continue
         for g in d["games"]:
+            if not pas_commence(g, maintenant):
+                ignores += 1
+                continue
             for ab, opp, home in ((g["a"], g["h"], 0), (g["h"], g["a"], 1)):
                 for p in cs[ab]["sk"]:
                     if p[7] < 600:  # moins de 10 min de glace : ignoré
@@ -163,7 +221,8 @@ def main():
                         if pr[m] >= seuil and pid not in deja:
                             c = odds.get(str(g["id"]), {}).get(cle(p[0])) if m == "g" else None
                             picks.append({"odds": c[0] if c else None, "mkt": c[1] if c else None, "id": pid, "date": d["date"], "game": g["id"], "pid": p[9], "player": p[0],
-                                          "team": ab, "opp": opp, "m": m, "p": round(pr[m], 4), "res": None})
+                                          "team": ab, "opp": opp, "m": m, "p": round(pr[m], 4), "res": None,
+                                          "ts": maintenant.strftime("%Y-%m-%dT%H:%M:%SZ")})  # heure d'enregistrement
                             deja.add(pid); ajoutes += 1
 
     # --- règlement des pronos des matchs terminés ---
@@ -174,19 +233,25 @@ def main():
             if c:
                 x["odds"], x["mkt"] = c[0], c[1]
 
+    # Feuilles de match à lire : matchs avec des pronos en attente + matchs terminés affichés sur le site
+    a_lire = {x["game"] for x in picks if x["res"] is None}
+    a_lire |= {g["id"] for d in days for g in d["games"] if g["st"] in TERMINE and str(g["id"]) not in data["res"]}
     regles = 0
-    for gid in sorted({x["game"] for x in picks if x["res"] is None}):
+    for gid in sorted(a_lire):
         try:
             bx = get(f"/gamecenter/{gid}/boxscore")
         except Exception:
             continue
-        if bx.get("gameState") not in ("OFF", "FINAL"):
+        if bx.get("gameState") not in TERMINE:
             continue
         stats = {}
         for side in ("awayTeam", "homeTeam"):
             for grp in ("forwards", "defense"):
                 for p in bx.get("playerByGameStats", {}).get(side, {}).get(grp, []):
                     stats[p["playerId"]] = (p.get("goals", 0), p.get("assists", 0))
+        if str(gid) in ids:  # résultat affiché sur la page : buts et passes de chaque joueur
+            data["res"][str(gid)] = {"s": [bx.get("awayTeam", {}).get("score"), bx.get("homeTeam", {}).get("score")],
+                                     "pl": {str(k): list(v) for k, v in stats.items()}}
         for x in picks:
             if x["game"] != gid or x["res"] is not None:
                 continue
@@ -197,8 +262,10 @@ def main():
                 x["res"] = int({"g": g, "a": a, "p": g + a}[x["m"]] >= 1)
             regles += 1
 
+    ecrire("data.json", data)
     ecrire("picks.json", picks)
-    print(f"jour {jour} · {sum(len(d['games']) for d in days)} matchs · {ajoutes} pronos ajoutés · {regles} réglés")
+    print(f"jour {jour} · {sum(len(d['games']) for d in days)} matchs · {ajoutes} pronos ajoutés · "
+          f"{ignores} matchs déjà commencés ignorés · {regles} réglés · crédits restants {credits.get('left', '?')}")
 
 
 if __name__ == "__main__":

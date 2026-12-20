@@ -3,7 +3,8 @@ name: Mise à jour NHL
 on:
   schedule:
     - cron: "17 13 * * *"   # tous les jours vers 14h17 (heure de Paris, hiver), avant les premiers matchs
-    - cron: "17 21 * * *"   # 2e passage vers 22h17 : règle les matchs de l'après-midi et rattrape un éventuel échec
+    - cron: "17 17 * * *"   # vers 18h17 : cotes des matchs du soir (souvent publiées l'après-midi)
+    - cron: "17 21 * * *"   # 3e passage vers 22h17 : règle les matchs de l'après-midi et rattrape un éventuel échec
   workflow_dispatch: {}     # bouton « Run workflow » pour lancer à la main
 
 permissions:

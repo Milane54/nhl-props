@@ -231,15 +231,16 @@ function renderDays(){
   $('days').innerHTML=D.days.map((d,i)=>`<button data-i="${i}" aria-pressed="${i===st.day}">${esc(new Date(d.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'short'}))} · ${d.games.length} matchs</button>`).join('');
 }
 function renderGames(){
-  const gs=D.days[st.day].games;
+  const gs=D.days[st.day].games,now=Date.now();
   $('games').innerHTML=`<button class="g all" data-i="-1" aria-pressed="${st.game<0}"><span class="num">Top du jour</span><small>Tous les matchs</small></button>`+
-  gs.map((g,i)=>`<button class="g" data-i="${i}" aria-pressed="${st.game===i}"><span class="num">${esc(g.a)} @ ${esc(g.h)}</span><small>${esc(etat(g))}</small></button>`).join('');
+  gs.map((g,i)=>`<button class="g" data-i="${i}" aria-pressed="${st.game===i}"><span class="num">${esc(g.a)} @ ${esc(g.h)}</span><small>${new Date(g.t).getTime()<=now?'commencé · ':''}${esc(when(g.t))}</small></button>`).join('');
 }
 function renderTable(){
   const m=st.m,q=st.q.toLowerCase();
-  let r=rows.filter(x=>(st.game<0||x.gi===st.game)&&(!st.nod||x.pl[1]!=='D')&&(!q||x.pl[0].toLowerCase().includes(q)));
+  const now=Date.now();
+  let r=rows.filter(x=>(st.game<0?new Date(x.t).getTime()>now:x.gi===st.game)&&(!st.nod||x.pl[1]!=='D')&&(!q||x.pl[0].toLowerCase().includes(q)));
   r.sort((a,b)=>b[m]-a[m]);if(st.game<0)r=r.slice(0,40);
-  if(st.game<0){$('match').innerHTML=`<span class="num">Les 40 meilleures probabilités</span><span>tous les matchs du jour</span>`}
+  if(st.game<0){$('match').innerHTML=`<span class="num">Les 40 meilleures probabilités</span><span>matchs pas encore commencés</span>`}
   else{const g=D.days[st.day].games[st.game];
     $('match').innerHTML=`<span class="num">${esc(T[g.a].n)} @ ${esc(T[g.h].n)}</span><span>${esc(when(g.t))}${started(g)?' · '+esc(etat(g)):''} · bilans ${rec(g.a)} / ${rec(g.h)} · gardiens probables : ${esc(goalie(g.a))} / ${esc(goalie(g.h))}</span>`}
   const mx=Math.max(...r.map(x=>x[m]),.01);
@@ -284,9 +285,9 @@ function renderHist(){
   $('cal').innerHTML=B.map(([a,b,l])=>{const s=done.filter(x=>x.p>=a&&x.p<b);if(!s.length)return '';
     const real=s.filter(x=>x.res===1).length/s.length,pred=s.reduce((t,x)=>t+x.p,0)/s.length;
     return `<div class="cr"><span>${l}</span><div class="t"><i style="width:${real*100}%"></i><b style="left:${pred*100}%"></b><span>${pct(real)} sur ${s.length}</span></div></div>`}).join('')||'<p class="note">Les premiers résultats arrivent le lendemain des premiers matchs.</p>';
-  const R={1:'✓',0:'✗',absent:'n\'a pas joué'};
-  const list=[...tous].sort((a,b)=>b.date.localeCompare(a.date)||b.p-a.p).slice(0,60);
-  $('pl').innerHTML=list.length?list.map(x=>`<li><div><b>${esc(x.player)}</b> · ${L[x.m]} · ${pct(x.p)}${x.odds?` · cote ${Number(x.odds).toFixed(2)}`:''}<small>${esc(x.team)} vs ${esc(x.opp)} · ${esc(x.date)}${x.late?' · exclu du bilan : noté après le début du match':''}</small></div><span class="res r${esc(x.res)}">${x.res==null?'en attente':R[x.res]}</span></li>`).join(''):'<li class="empty">Aucun prono pour l\'instant : le premier passage automatique les ajoutera.</li>';
+  const R={1:'✓',0:'✗',absent:'n\'a pas joué',tardif:'exclu (noté après le début)'};
+  const list=[...all].sort((a,b)=>b.date.localeCompare(a.date)||b.p-a.p).slice(0,60);
+  $('pl').innerHTML=list.length?list.map(x=>`<li><div><b>${esc(x.player)}</b> · ${L[x.m]} · ${pct(x.p)}${x.odds?` · cote ${Number(x.odds).toFixed(2)}`:''}<small>${esc(x.team)} vs ${esc(x.opp)} · ${esc(x.date)}</small></div><span class="res r${esc(x.res)}">${x.res==null?'en attente':R[x.res]}</span></li>`).join(''):'<li class="empty">Aucun prono pour l\'instant : le premier passage automatique les ajoutera.</li>';
 }
 
 document.addEventListener('click',async e=>{

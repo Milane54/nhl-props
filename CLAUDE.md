@@ -15,6 +15,7 @@ Site d'analyse NHL en français (matchs en direct, props joueurs but/passe/point
 .github/workflows/update.yml   Action planifiée (toutes les heures, 20 passages/jour) + bouton manuel
 scripts/update.py              Collecte API NHL + cotes, calcule le modèle, note et règle les pronos
 docs/index.html                Accueil « Matchs » : hier / aujourd'hui / demain, direct via le relais, secours = data.json
+docs/match.html                Fiche match (?id=…) : score par période, carte des tirs, comparaison, fil, gardiens, probas figées vs réel ; secours = data.json
 docs/props.html                Page Props (HTML + mise en page + JS, copie du modèle model()) ; ex-index.html
 docs/js/config.js              PROXY = adresse du relais Cloudflare (vide = pas installé → données du robot)
 docs/js/api.js                 nhl(chemin) via le relais (8 s max), robot() = data.json, jourNHL(), heureParis()
@@ -25,7 +26,7 @@ docs/js/equipes.js             SEUL fichier des couleurs d'équipes (32) + coule
 docs/js/composants.js          rendreTriable(), graphique() (Chart.js redessiné au changement de thème), bandeau(), barre de navigation (<nav id="nav" data-page="…">)
 worker/worker.js               Relais Cloudflare : GET seulement, /v1/… de api-web.nhle.com, cache 20 s, CORS limité à milane54.github.io
 worker/GUIDE.md                Déploiement pas à pas depuis le site de Cloudflare
-tests/                         test_update.py (robot hors-ligne), test_worker.mjs (relais), serveur_test.py (faux relais), fixtures/ (réponses réelles de l'API)
+tests/                         test_update.py (robot hors-ligne, sur fixtures/data.json + picks.json figés), test_worker.mjs (relais), serveur_test.py (faux relais), fixtures/v1 (réponses réelles de l'API), fixtures/live/v1 (matchs réels en cours, servis avec --reel)
 docs/js/vendor/chart.umd.min.js  Chart.js 4.6.3 hébergé dans le dépôt (MIT)
 scripts/verif_charte.py        Vérifie contrastes (≥ 4,5:1) et absence de couleur en dur
 docs/data.json                 Données du jour (généré, ne pas éditer à la main)
@@ -72,7 +73,7 @@ python3 scripts/update.py          # exécution locale (réseau vers api-web.nhl
 python3 -m py_compile scripts/update.py
 python3 tests/test_update.py         # robot hors-ligne (fausse API NHL et fausse Odds API) sur une copie de docs/
 node tests/test_worker.mjs           # relais Cloudflare (méthodes, adresses, origine, cache)
-python3 tests/serveur_test.py 8766 --direct   # faux relais ; ouvrir http://localhost:8000/index.html?proxy=http://localhost:8766 (--panne pour le mode secours)
+python3 tests/serveur_test.py 8766 --direct   # faux relais ; ouvrir http://localhost:8000/index.html?proxy=http://localhost:8766 (--panne pour le mode secours, --reel pour des matchs réels en cours ; fiche : match.html?id=2026020578&proxy=…)
 python3 scripts/verif_charte.py      # contrastes + aucune couleur en dur hors theme.css / equipes.js
 python3 -m http.server -d docs 8000   # voir le site en local sur http://localhost:8000
 ```

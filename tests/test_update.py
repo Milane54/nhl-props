@@ -1,4 +1,4 @@
-"""Test hors-ligne de scripts/update.py : fausse API NHL (construite depuis docs/data.json et tests/fixtures)
+"""Test hors-ligne de scripts/update.py : fausse API NHL (construite depuis tests/fixtures/data.json, instantané figé)
 et fausse The Odds API. Ne touche pas aux vrais fichiers : travaille sur une copie de docs/ dans un dossier temporaire.
 Lancer : python3 tests/test_update.py"""
 import json, os, shutil, sys, io, tempfile
@@ -7,7 +7,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..")); W = os.pa
 sys.path.insert(0, REPO + "/scripts")
 import update as U
 
-D0 = json.load(open(REPO + "/docs/data.json"))
+D0 = json.load(open(REPO + "/tests/fixtures/data.json"))   # instantané figé du 20/12 à 22h06 UTC
 NOW = datetime(2026, 12, 20, 19, 30, tzinfo=timezone.utc)
 class FDT(datetime):
     @classmethod
@@ -57,6 +57,7 @@ os.environ["ODDS_API_KEY"] = "factice"
 def setup(odds_remove, credits_left=400, extra_picks=()):
     if os.path.exists(W): shutil.rmtree(W)
     shutil.copytree(REPO + "/docs", W); U.ROOT = W
+    for f in ("data.json", "picks.json"): shutil.copy(f"{REPO}/tests/fixtures/{f}", f"{W}/{f}")
     d = json.load(open(W + "/data.json"))
     for k in odds_remove: d["odds"].pop(k, None)
     d["credits"]["left"] = credits_left; STATE["left"] = credits_left
@@ -66,7 +67,7 @@ def setup(odds_remove, credits_left=400, extra_picks=()):
 def run():
     CALLS.clear(); U.main(); return json.load(open(W + "/data.json")), json.load(open(W + "/picks.json"))
 
-orig = json.load(open(REPO + "/docs/picks.json"))
+orig = json.load(open(REPO + "/tests/fixtures/picks.json"))
 # 1. Cotes manquantes pour DET (22h, dans la fenêtre), BUF (23h), BOS (commencé), COL (01h : dans la fenêtre de 6h)
 setup(["2026020578", "2026020579", "2026020576", "2026020584"],
       extra_picks=[{"id": "T1", "date": "2026-12-20", "game": 2026020576, "pid": 1, "player": "A. Test", "team": "BOS", "opp": "PHI",

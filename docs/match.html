@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fiche match · NHL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
+<script src="js/theme.js"></script>
+<script src="js/equipes.js"></script>
+<script src="js/composants.js"></script>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/vendor/chart.umd.min.js" defer></script>
+<style>
+/* Mise en page de la fiche match (couleurs : uniquement les variables de css/theme.css et les couleurs d'équipes) */
+header .wrap{padding-block:16px 20px}
+header .haut{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header .retour{color:var(--blue);font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.tableau-score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;margin-top:8px}
+.tableau-score .eq{display:grid;justify-items:center;text-align:center;gap:2px}
+.tableau-score .eq .ab{font-family:var(--f-titre);font-weight:700;font-size:32px;display:flex;align-items:center;gap:8px}
+.tableau-score .eq .nom{color:var(--mute);font-size:14px}
+.tableau-score .centre{display:grid;justify-items:center;gap:6px}
+.tableau-score .score{font-family:var(--f-titre);font-weight:700;font-size:clamp(48px,14vw,72px);line-height:1;font-variant-numeric:tabular-nums}
+.tableau-score .score .perd{color:var(--mute)}
+header .infos{color:var(--mute);font-size:14px;text-align:center;margin:10px 0 0}
+main{padding-block:16px 32px;display:grid;gap:24px}
+section > h2{font-size:26px;margin:0 0 10px}
+.duo{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));align-items:start}
+.periodes td:first-child{font-weight:600}
+.fil{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fil li{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:10px 12px;border-left:3px solid var(--eq,var(--line))}
+.fil .t{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums;min-width:5.5em}
+.fil .ic{font-weight:700}
+.fil .but .ic{color:var(--red)}
+.fil small{display:block;color:var(--mute);font-size:13px}
+.fil .marque{font-family:var(--f-titre);font-weight:700;font-size:18px;margin-left:6px}
+.stats{display:grid;gap:12px}
+.stat{display:grid;grid-template-columns:3.5em 1fr 3.5em;gap:4px 8px;align-items:center;font-variant-numeric:tabular-nums}
+.stat .lib{grid-column:1/-1;text-align:center;color:var(--mute);font-size:13px}
+.stat .v{font-weight:600}.stat .v.d{text-align:right}
+.stat .barres{display:flex;gap:3px;height:8px}
+.stat .barres i{display:block;border-radius:4px;background:var(--c)}
+.graph{background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:12px;height:260px}
+.patinoire{width:100%;height:auto;display:block;background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:8px}
+.patinoire .glace{fill:var(--card);stroke:var(--mute);stroke-width:.6}
+.patinoire .rouge{stroke:var(--red);fill:none}
+.patinoire .bleu{stroke:var(--blue);fill:none}
+.patinoire .point{fill:var(--red)}
+.patinoire .enclave{fill:color-mix(in srgb,var(--blue) 22%,transparent);stroke:var(--red);stroke-width:.3}
+.patinoire .cage{fill:none;stroke:var(--mute);stroke-width:.5}
+.patinoire .eqtxt{font:700 7px var(--f-titre);fill:var(--mute);text-anchor:middle}
+.patinoire .tir{opacity:.8}
+.patinoire .butm{stroke:var(--ink);stroke-width:.7}
+.legende{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:8px;align-items:center}
+.legende span{display:inline-flex;align-items:center;gap:6px}
+.legende svg{width:14px;height:14px}
+.gardiens td small{display:block}
+.trois{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+</head>
+<body>
+<nav id="nav" data-page="matchs"></nav>
+
+<header class="inverse"><div class="wrap">
+  <div class="haut"><a class="retour" href="index.html">← Matchs</a><button class="bouton-theme" type="button">Thème</button></div>
+  <div id="tete"><div class="tableau-score"><span class="squelette" style="height:60px"></span><span class="squelette" style="height:60px;width:120px"></span><span class="squelette" style="height:60px"></span></div></div>
+  <p class="infos" id="infos"></p>
+</div></header>
+
+<main class="wrap">
+  <div id="etat" aria-live="polite"></div>
+  <div id="contenu"></div>
+  <p class="note" id="stamp"></p>
+</main>
+
+<footer class="pied">18+ · cotes à titre informatif · jouer comporte des risques</footer>
+
+<script>
+{
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pct = x => Math.round(x * 100) + ' %';
+const A_VENIR = ['FUT', 'PRE'], DIRECT = ['LIVE', 'CRIT'], FINI = ['OFF', 'FINAL'];
+const id = new URLSearchParams(location.search).get('id');
+const st = { m: 'g', filtre: 'tout', minuteur: null, g: null };
+
+const nomPeriode = p => !p ? '' : p.periodType === 'OT' ? 'Prol.' : p.periodType === 'SO' ? 'TAB' : ['1re', '2e', '3e'][p.number - 1] || `${p.number}e`;
+const FORCE = { ev: 'égalité', pp: 'supériorité', sh: 'infériorité' };
+// Pénalités : traduction des plus courantes (sinon le terme de l'API, tirets remplacés)
+const FAUTES = { tripping: 'croc-en-jambe', hooking: 'accrochage', slashing: 'cinglage', 'high-sticking': 'bâton élevé', 'high-sticking-double-minor': 'bâton élevé (double)',
+  interference: 'obstruction', 'cross-checking': 'double-échec', roughing: 'rudesse', holding: 'retenue', 'holding-the-stick': 'retenir le bâton', boarding: 'mise en échec contre la bande',
+  fighting: 'bagarre', 'delay-of-game': 'retard de jeu', 'delaying-game-puck-over-glass': 'retard de jeu (rondelle hors jeu)', 'too-many-men-on-the-ice': 'trop de joueurs sur la glace',
+  'unsportsmanlike-conduct': 'conduite antisportive', elbowing: 'coup de coude', charging: 'charge', misconduct: 'inconduite', 'game-misconduct': 'inconduite de match',
+  'goaltender-interference': 'obstruction sur le gardien', embellishment: 'simulation', kneeing: 'coup de genou', 'illegal-check-to-head': 'coup à la tête',
+  'interference-goalkeeper': 'obstruction sur le gardien', 'instigator': 'instigateur', 'spearing': 'darder', 'butt-ending': 'six-pouces', 'clipping': 'coup bas' };
+const TYPES_P = { MIN: '2 min', MAJ: 'majeure 5 min', MIS: 'inconduite', BEN: 'banc', MAT: 'extrême inconduite', GMIS: 'inconduite de match', PS: 'tir de pénalité' };
+const TIRS = { wrist: 'tir du poignet', snap: 'tir sec', slap: 'lancer frappé', backhand: 'revers', 'tip-in': 'déviation', deflected: 'dévié', 'wrap-around': 'contournement', 'between-legs': 'entre les jambes', cradle: 'lacrosse', bat: 'au vol', poke: 'poussée' };
+
+/* ------------------------------------------------------------------ données */
+async function chargerDirect() {
+  const [L, R, B, P] = await Promise.all(['landing', 'right-rail', 'boxscore', 'play-by-play'].map(p => nhl(`gamecenter/${id}/${p}`).catch(e => p === 'landing' ? Promise.reject(e) : null)));
+  return { L, R, B, P };
+}
+
+/* ------------------------------------------------------------------ en-tête */
+function etat(g) {
+  if (FINI.includes(g.st)) return ['termine', 'Terminé' + (g.issue === 'OT' ? ' (prol.)' : g.issue === 'SO' ? ' (t.a.b.)' : '')];
+  if (A_VENIR.includes(g.st)) return ['a-venir', `À venir · ${heureParis(g.t)}`];
+  if (g.robot) return ['direct', 'En cours · au dernier passage du robot'];
+  return ['direct', `${nomPeriode(g.per)} · ${g.horloge?.inIntermission ? 'Entracte' : g.horloge?.timeRemaining || ''}`];
+}
+function rendreTete(g) {
+  // Couleurs d'équipes lisibles : sur le fond de l'en-tête (zone inversée) et sur le fond des cartes (reste de la page)
+  const c = couleursMatch(g.a.ab, g.h.ab, couleur('--bg', document.querySelector('header')));
+  st.c = couleursMatch(g.a.ab, g.h.ab, couleur('--card'));
+  const [cls, txt] = etat(g), commence = cls !== 'a-venir';
+  const eq = (e, k) => `<div class="eq"><span class="ab">${pastilleEquipe(e.ab, c[k])}${esc(e.ab)}</span><span class="nom">${esc(e.nom)}</span></div>`;
+  const perd = (x, y) => FINI.includes(g.st) && x < y ? ' class="perd"' : '';
+  $('tete').innerHTML = `<div class="tableau-score">${eq(g.a, 'a')}<div class="centre">` +
+    (commence ? `<div class="score"><span${perd(g.a.score, g.h.score)}>${esc(g.a.score)}</span> – <span${perd(g.h.score, g.a.score)}>${esc(g.h.score)}</span></div>` : `<div class="score">–</div>`) +
+    `<span class="etat ${cls}">${esc(txt)}</span></div>${eq(g.h, 'h')}</div>`;
+  $('infos').textContent = [new Date(g.t).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' (heure de Paris)', g.lieu].filter(Boolean).join(' · ');
+  document.title = `${g.a.ab} – ${g.h.ab} · Fiche match`;
+}
+
+/* ------------------------------------------------------------------ sections */
+function sectionPeriodes(d, g) {
+  const ls = d.R?.linescore?.byPeriod, sp = d.R?.shotsByPeriod;
+  if (!ls?.length) return '';
+  const tirs = n => sp?.find(x => x.periodDescriptor.number === n);
+  const ligne = (k, e) => `<tr><td>${pastilleEquipe(e.ab, st.c[k[0]])} ${esc(e.ab)}</td>${ls.map(p => `<td>${esc(p[k])}${tirs(p.periodDescriptor.number) ? `<small>${esc(tirs(p.periodDescriptor.number)[k])} tirs</small>` : ''}</td>`).join('')}<td><b>${esc(d.R.linescore.totals?.[k])}</b><small>${esc(e.tirs ?? '')} tirs</small></td></tr>`;
+  return `<section><h2>Score par période</h2><div class="scroll"><table class="tableau periodes"><thead><tr><th>Équipe</th>${ls.map(p => `<th>${nomPeriode(p.periodDescriptor)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${ligne('away', g.a)}${ligne('home', g.h)}</tbody></table></div></section>`;
+}
+
+function evenements(d, g) {
+  const ev = [];
+  for (const p of d.L?.summary?.scoring || []) for (const b of p.goals || []) ev.push({ type: 'but', per: p.periodDescriptor, t: b.timeInPeriod, b });
+  for (const p of d.L?.summary?.penalties || []) for (const x of p.penalties || []) ev.push({ type: 'penalite', per: p.periodDescriptor, t: x.timeInPeriod, x });
+  const ordre = e => (e.per.number - 1) * 1e4 + (+e.t.slice(0, 2) * 60 + +e.t.slice(3, 5));
+  return ev.sort((x, y) => ordre(x) - ordre(y));
+}
+function sectionFil(d, g) {
+  const ev = evenements(d, g);
+  if (!ev.length) return '';
+  const coul = ab => ab === g.a.ab ? st.c.a : st.c.h;
+  const items = ev.filter(e => st.filtre === 'tout' || (st.filtre === 'buts') === (e.type === 'but')).map(e => {
+    if (e.type === 'but') {
+      const b = e.b, ab = b.teamAbbrev?.default || b.teamAbbrev, passes = (b.assists || []).map(a => `${esc(a.name?.default)} (${esc(a.assistsToDate)})`).join(', ');
+      const types = [e.per.periodType === 'SO' ? 'tir au but' : FORCE[b.strength], b.goalModifier === 'empty-net' ? 'filet désert' : ''].filter(Boolean);
+      return `<li class="but" style="--eq:${coul(ab)}"><span class="t">${nomPeriode(e.per)} · ${esc(e.t)}</span><div><span class="ic" aria-hidden="true">●</span> <b>But · ${esc(b.name?.default)}</b> (${esc(b.goalsToDate)}) <span class="mute">${esc(ab)}</span>` +
+        `<span class="marque">${esc(b.awayScore)}-${esc(b.homeScore)}</span> ${types.map(t => `<span class="badge">${t}</span>`).join(' ')}` +
+        `<small>${passes ? 'Passes : ' + passes : 'Sans passe'}${b.shotType ? ' · ' + esc(TIRS[b.shotType] || b.shotType) : ''}</small></div></li>`;
+    }
+    const x = e.x, ab = x.teamAbbrev?.default || x.teamAbbrev, qui = x.committedByPlayer ? `${esc(x.committedByPlayer.firstName?.default?.[0])}. ${esc(x.committedByPlayer.lastName?.default)}` : 'Banc';
+    return `<li style="--eq:${coul(ab)}"><span class="t">${nomPeriode(e.per)} · ${esc(e.t)}</span><div><span class="ic" aria-hidden="true">▮</span> Pénalité · ${qui} <span class="mute">${esc(ab)}</span> <span class="badge">${esc(TYPES_P[x.type] || x.duration + ' min')}</span>` +
+      `<small>${esc(FAUTES[x.descKey] || String(x.descKey || '').replace(/-/g, ' '))}${x.drawnBy ? ` · obtenue par ${esc(x.drawnBy.firstName?.default?.[0])}. ${esc(x.drawnBy.lastName?.default)}` : ''}</small></div></li>`;
+  }).join('') || '<li class="mute">Rien pour ce filtre.</li>';
+  return `<section><h2>Fil du match</h2><div class="onglets" id="filtre" role="tablist" style="margin-bottom:10px">${[['tout', 'Tout'], ['buts', 'Buts'], ['penalites', 'Pénalités']].map(([k, l]) => `<button role="tab" data-f="${k}" aria-selected="${st.filtre === k}">${l}</button>`).join('')}</div><ul class="fil">${items}</ul></section>`;
+}
+
+const LIB = [['sog', 'Tirs cadrés'], ['faceoffWinningPctg', 'Mises en jeu gagnées'], ['powerPlay', 'Supériorités (buts / occasions)'], ['pim', 'Minutes de pénalité'],
+  ['hits', 'Mises en échec'], ['blockedShots', 'Tirs bloqués'], ['giveaways', 'Revirements concédés'], ['takeaways', 'Rondelles récupérées']];
+function sectionStats(d, g) {
+  const s = d.R?.teamGameStats;
+  if (!s?.length) return '';
+  const val = k => s.find(x => x.category === k);
+  const lignes = LIB.map(([k, l]) => {
+    const v = val(k); if (!v) return '';
+    let a = v.awayValue, h = v.homeValue, na = +a, nh = +h, fa = a, fh = h;
+    if (k === 'faceoffWinningPctg') { fa = pct(a); fh = pct(h); }
+    if (k === 'powerPlay') { const [ga] = String(a).split('/'), [gh] = String(h).split('/'); na = +ga; nh = +gh; }
+    const tot = na + nh || 1;
+    return `<div class="stat"><span class="lib">${l}</span><span class="v">${esc(fa)}</span><span class="barres" aria-hidden="true"><i style="--c:${st.c.a};flex:${na / tot || .001}"></i><i style="--c:${st.c.h};flex:${nh / tot || .001}"></i></span><span class="v d">${esc(fh)}</span></div>`;
+  }).join('');
+  return `<section><h2>Comparaison des équipes</h2><div class="carte"><div class="stat" style="margin-bottom:4px"><b>${pastilleEquipe(g.a.ab, st.c.a)} ${esc(g.a.ab)}</b><span></span><b class="v d">${esc(g.h.ab)} ${pastilleEquipe(g.h.ab, st.c.h)}</b></div><div class="stats">${lignes}</div></div>` +
+    (d.P?.plays?.length ? `<h3 style="font-size:18px;margin:16px 0 8px">Tirs cadrés cumulés</h3><div class="graph"><canvas id="g-tirs" aria-label="Tirs cadrés cumulés par équipe au fil du match"></canvas></div>` : '') + `</section>`;
+}
+
+function sectionGardiens(d, g) {
+  const lignes = [];
+  for (const [cote, e] of [['awayTeam', g.a], ['homeTeam', g.h]]) for (const x of d.B?.playerByGameStats?.[cote]?.goalies || []) {
+    if (!x.toi || x.toi === '00:00') continue;
+    lignes.push(`<tr><td><b>${esc(x.name?.default)}</b><small>${esc(e.ab)}${x.starter ? ' · titulaire' : ''}</small></td><td>${esc(x.saves)} / ${esc(x.shotsAgainst)}</td><td>${x.shotsAgainst ? (x.saves / x.shotsAgainst * 100).toFixed(1) + ' %' : '–'}</td><td>${esc(x.goalsAgainst)}</td><td>${esc(x.toi)}</td></tr>`);
+  }
+  return lignes.length ? `<section><h2>Gardiens</h2><div class="scroll"><table class="tableau gardiens"><thead><tr><th>Gardien</th><th>Arrêts</th><th>% arrêts</th><th>Buts</th><th>Temps</th></tr></thead><tbody>${lignes.join('')}</tbody></table></div></section>` : '';
+}
+
+/* Shot map : patinoire NHL (200 × 85 pieds), coordonnées du play-by-play.
+   Pour la lisibilité, chaque équipe attaque toujours le même côté : extérieur à gauche, domicile à droite. */
+function tirs(d, g) {
+  const P = d.P; if (!P?.plays) return [];
+  const homeId = P.homeTeam?.id, noms = {};
+  for (const r of P.rosterSpots || []) noms[r.playerId] = `${r.firstName?.default?.[0]}. ${r.lastName?.default}`;
+  return P.plays.filter(x => ['shot-on-goal', 'goal'].includes(x.typeDescKey) && x.details?.xCoord != null && x.periodDescriptor?.periodType !== 'SO').map(x => {
+    const dom = x.details.eventOwnerTeamId === homeId;
+    // côté attaqué : domicile attaque à l'opposé de son camp ; on veut domicile → droite (x > 0), extérieur → gauche
+    const attaqueDroite = dom ? x.homeTeamDefendingSide === 'left' : x.homeTeamDefendingSide === 'right';
+    const s = (dom ? attaqueDroite : !attaqueDroite) ? 1 : -1;
+    return { x: x.details.xCoord * s, y: -x.details.yCoord * s, dom, but: x.typeDescKey === 'goal', per: x.periodDescriptor, t: x.timeInPeriod,
+      qui: noms[x.details.scoringPlayerId || x.details.shootingPlayerId] || '', type: TIRS[x.details.shotType] || x.details.shotType || '' };
+  });
+}
+function patinoire(liste, g) {
+  const cerc = (cx, cy) => `<circle class="rouge" cx="${cx}" cy="${cy}" r="15" stroke-width=".5"/><circle class="point" cx="${cx}" cy="${cy}" r="1"/>`;
+  const zones = [-1, 1].map(s => `<line class="bleu" x1="${25 * s}" y1="-42.5" x2="${25 * s}" y2="42.5" stroke-width="1"/><line class="rouge" x1="${89 * s}" y1="-42.5" x2="${89 * s}" y2="42.5" stroke-width=".4"/>` +
+    `<path class="enclave" d="M${89 * s} -4 A6 6 0 0 ${s > 0 ? 0 : 1} ${89 * s} 4 Z" transform="translate(0)"/><rect class="cage" x="${s > 0 ? 89 : -92.3}" y="-3" width="3.3" height="6"/>` +
+    cerc(69 * s, -22) + cerc(69 * s, 22) + `<circle class="point" cx="${20 * s}" cy="-22" r="1"/><circle class="point" cx="${20 * s}" cy="22" r="1"/>`).join('');
+  const pts = liste.map(t => {
+    const c = t.dom ? st.c.h : st.c.a, titre = `<title>${esc(t.but ? 'But' : 'Tir cadré')} · ${nomPeriode(t.per)} ${esc(t.t)} · ${esc(t.qui)} (${esc(t.dom ? g.h.ab : g.a.ab)})${t.type ? ' · ' + esc(t.type) : ''}</title>`;
+    return t.but ? `<rect class="butm" x="${t.x - 2.6}" y="${t.y - 2.6}" width="5.2" height="5.2" transform="rotate(45 ${t.x} ${t.y})" fill="${c}">${titre}</rect>`
+      : `<circle class="tir" cx="${t.x}" cy="${t.y}" r="1.7" fill="${c}">${titre}</circle>`;
+  }).join('');
+  return `<svg class="patinoire" viewBox="-102 -45 204 90" role="img" aria-label="Carte des tirs : ${liste.filter(t => !t.dom).length} tirs ${esc(g.a.ab)} à gauche, ${liste.filter(t => t.dom).length} tirs ${esc(g.h.ab)} à droite">
+    <defs><clipPath id="glace"><rect x="-100" y="-42.5" width="200" height="85" rx="28"/></clipPath></defs>
+    <rect class="glace" x="-100" y="-42.5" width="200" height="85" rx="28"/>
+    <g clip-path="url(#glace)"><line class="rouge" x1="0" y1="-42.5" x2="0" y2="42.5" stroke-width="1"/><circle class="bleu" cx="0" cy="0" r="15" stroke-width=".5"/><circle class="bleu" cx="0" cy="0" r=".9" fill="currentColor"/>${zones}</g>
+    <text class="eqtxt" x="-50" y="-34">← ${esc(g.a.ab)}</text><text class="eqtxt" x="50" y="-34">${esc(g.h.ab)} →</text>${pts}</svg>`;
+}
+function sectionCarte(d, g) {
+  const liste = tirs(d, g);
+  if (!liste.length) return '';
+  const leg = (c, but) => `<svg viewBox="-3 -3 6 6" aria-hidden="true">${but ? `<rect x="-2" y="-2" width="4" height="4" transform="rotate(45)" fill="${c}"/>` : `<circle r="2" fill="${c}"/>`}</svg>`;
+  return `<section><h2>Carte des tirs</h2>${patinoire(liste, g)}<div class="legende">` +
+    `<span>${leg(st.c.a)}${esc(g.a.ab)} tir cadré</span><span>${leg(st.c.a, 1)}${esc(g.a.ab)} but</span><span>${leg(st.c.h)}${esc(g.h.ab)} tir cadré</span><span>${leg(st.c.h, 1)}${esc(g.h.ab)} but</span>` +
+    `</div><p class="note">Sur tout le match, ${esc(g.a.ab)} attaque vers la cage de gauche et ${esc(g.h.ab)} vers celle de droite. Touche ou survole un point pour le détail.</p></section>`;
+}
+
+/* Probas du modèle (robot, figées au coup d'envoi) et résultat réel */
+function sectionModele(d, g, D) {
+  const pre = D?.pre?.[String(id)];
+  if (!pre) return `<section><h2>Probas du modèle</h2>${bandeau('', "Pas de probas enregistrées pour ce match : le robot ne garde que celles d'hier, d'aujourd'hui et de demain.")}</section>`;
+  const noms = {};
+  for (const ab of [g.a.ab, g.h.ab]) for (const p of D.cs?.[ab]?.sk || []) noms[p[9]] = [p[0], ab];
+  for (const r of d.P?.rosterSpots || []) noms[r.playerId] = [`${r.firstName?.default?.[0]}. ${r.lastName?.default}`, r.teamId === d.P.homeTeam?.id ? g.h.ab : g.a.ab];
+  // Réel : feuille de match en direct, sinon résultat enregistré par le robot
+  const reel = {};
+  for (const c of ['awayTeam', 'homeTeam']) for (const grp of ['forwards', 'defense']) for (const p of d.B?.playerByGameStats?.[c]?.[grp] || []) reel[p.playerId] = [p.goals || 0, p.assists || 0];
+  const rr = D.res?.[String(id)]?.pl;
+  if (!Object.keys(reel).length && rr) for (const [k, v] of Object.entries(rr)) reel[k] = v;
+  const k = { g: 0, a: 1, p: 2 }[st.m], fini = FINI.includes(g.st), commence = !A_VENIR.includes(g.st);
+  const toutes = Object.entries(pre).map(([pid, pr]) => ({ pid, p: pr[k], n: noms[pid] || ['#' + pid, ''] })).sort((x, y) => y.p - x.p).map(x => {
+    const r = reel[x.pid];
+    let cell = '<span class="badge attente">⏳ à venir</span>', v = -1;
+    if (r) { const n = st.m === 'g' ? r[0] : st.m === 'a' ? r[1] : r[0] + r[1]; v = n;
+      cell = n ? `<span class="badge reussi">✓ ${n}</span>` : fini ? '<span class="badge rate">✗ 0</span>' : '<span class="badge attente">0 pour l\'instant</span>'; }
+    else if (fini) { cell = '<span class="badge absent">absent</span>'; v = -2; }
+    else if (commence) cell = '<span class="badge attente">⏳ en cours</span>';
+    return `<tr><td><b>${esc(x.n[0])}</b><small>${esc(x.n[1])}</small></td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span></td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td><td data-v="${v}">${cell}</td></tr>`;
+  });
+  const lignes = (st.tout ? toutes : toutes.slice(0, 15)).join('');
+  const plus = toutes.length > 15 ? `<button class="bouton discret" id="tout" type="button" style="margin-top:10px">${st.tout ? 'Voir les 15 premiers' : `Voir les ${toutes.length} joueurs`}</button>` : '';
+  const L = { g: 'but', a: 'passe', p: 'point' }[st.m];
+  return `<section><h2>Probas du modèle et résultat réel</h2><p class="note" style="margin:-4px 0 10px">Probas de ${L} calculées par le robot ${commence ? 'avant le coup d\'envoi (figées)' : '(figées au coup d\'envoi)'} ; « réel » = nombre de ${L}s marqués dans ce match.</p>` +
+    `<div class="onglets" id="marche" role="tablist" style="margin-bottom:10px">${[['g', 'But'], ['a', 'Passe'], ['p', 'Point']].map(([m, l]) => `<button role="tab" data-m="${m}" aria-selected="${st.m === m}">${l}</button>`).join('')}</div>` +
+    `<div class="scroll"><table class="tableau" id="t-modele"><thead><tr><th>Joueur</th><th>Proba ${L}</th><th>Cote juste</th><th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}</section>`;
+}
+
+function sectionAvant(g, D) {
+  const t = D?.teams; if (!t?.[g.a.ab] || !t?.[g.h.ab]) return '';
+  const l = (k, lib, f) => `<tr><td>${lib}</td><td>${f(t[g.a.ab])}</td><td>${f(t[g.h.ab])}</td></tr>`;
+  const bm = x => (x.gf / x.gp).toFixed(2), be = x => (x.ga / x.gp).toFixed(2);
+  return `<section><h2>Avant le match</h2><div class="scroll"><table class="tableau"><thead><tr><th>Saison</th><th>${esc(g.a.ab)}</th><th>${esc(g.h.ab)}</th></tr></thead><tbody>` +
+    l('b', 'Bilan (V-D-DP)', x => `${x.w}-${x.l}-${x.ot}`) + l('m', 'Matchs joués', x => x.gp) + l('gf', 'Buts marqués / match', bm) + l('ga', 'Buts encaissés / match', be) + l('l10', '10 derniers', x => esc(x.l10)) +
+    `</tbody></table></div><p class="note">Source : classement NHL relevé par le robot le ${esc(D.updated)}.</p></section>`;
+}
+
+/* ------------------------------------------------------------------ assemblage */
+function depuisDirect(d) {
+  const L = d.L, e = t => ({ ab: t.abbrev, nom: t.commonName?.fr || t.commonName?.default || t.abbrev, score: t.score, tirs: t.sog });
+  return { t: L.startTimeUTC, st: L.gameState, a: e(L.awayTeam), h: e(L.homeTeam), per: L.periodDescriptor, horloge: L.clock,
+    issue: L.gameOutcome?.lastPeriodType || d.B?.gameOutcome?.lastPeriodType, lieu: L.venue?.default };
+}
+function depuisRobot(D) {
+  const g = [...(D.days || []), D.veille || { games: [] }].flatMap(x => x.games).find(x => String(x.id) === String(id));
+  if (!g) return null;
+  const r = D.res?.[String(id)];
+  return { t: g.t, st: g.st, robot: true, a: { ab: g.a, nom: D.teams?.[g.a]?.n || g.a, score: g.sa ?? r?.s?.[0] }, h: { ab: g.h, nom: D.teams?.[g.h]?.n || g.h, score: g.sh ?? r?.s?.[1] } };
+}
+
+let dernier = null;
+function rendre() {
+  const { d, g, D } = dernier;
+  rendreTete(g);
+  const commence = !A_VENIR.includes(g.st);
+  $('contenu').innerHTML = (commence ? sectionPeriodes(d, g) + `<div class="duo">${sectionCarte(d, g)}${sectionStats(d, g)}</div>` + `<div class="duo">${sectionFil(d, g)}<div>${sectionGardiens(d, g)}</div></div>` : sectionAvant(g, D)) +
+    sectionModele(d, g, D);
+  $('contenu').style.display = 'grid'; $('contenu').style.gap = '24px';
+  const t = $('t-modele'); if (t) rendreTriable(t);
+  if ($('g-tirs')) dessinerTirs(d, g);
+}
+let graphe;
+function dessinerTirs(d, g) {
+  if (!window.Chart) return;
+  const homeId = d.P.homeTeam?.id, pts = { a: [{ x: 0, y: 0 }], h: [{ x: 0, y: 0 }] };
+  let fin = 60;
+  for (const x of d.P.plays) {
+    if (!['shot-on-goal', 'goal'].includes(x.typeDescKey) || x.periodDescriptor?.periodType === 'SO') continue;
+    const [m, s] = (x.timeInPeriod || '0:0').split(':').map(Number), min = (x.periodDescriptor.number - 1) * 20 + m + s / 60, k = x.details?.eventOwnerTeamId === homeId ? 'h' : 'a';
+    pts[k].push({ x: +min.toFixed(2), y: pts[k].at(-1).y + 1 }); fin = Math.max(fin, Math.ceil(min));
+  }
+  graphe = graphique($('g-tirs'), () => ({
+    type: 'line',
+    data: { datasets: [['a', g.a.ab], ['h', g.h.ab]].map(([k, ab]) => ({ label: ab, data: pts[k], stepped: true, borderColor: st.c[k], backgroundColor: st.c[k], borderWidth: 2.5, pointRadius: 0 })) },
+    options: { maintainAspectRatio: false, parsing: false, scales: { x: { type: 'linear', min: 0, max: fin, title: { display: true, text: 'Minute de jeu' }, ticks: { stepSize: 20 } }, y: { beginAtZero: true, title: { display: true, text: 'Tirs cadrés' } } } },
+  }));
+}
+
+async function charger(silencieux) {
+  clearTimeout(st.minuteur);
+  if (!id || !/^\d{6,12}$/.test(id)) { $('tete').innerHTML = ''; $('etat').innerHTML = bandeau('erreur', 'Match introuvable : adresse incomplète. Reviens à la liste des matchs.'); return; }
+  let D = null; try { D = await robot(); } catch {}
+  let message = '';
+  try {
+    const d = await chargerDirect();
+    dernier = { d, g: depuisDirect(d), D };
+    $('stamp').textContent = `Source : API NHL (via relais) · actualisé à ${maintenantParis()} (heure de Paris). Probas : robot, ${D?.updated || '?'}.`;
+  } catch (e) {
+    const g = D && depuisRobot(D);
+    if (!g) {
+      $('tete').innerHTML = ''; $('etat').innerHTML = bandeau('erreur', 'Détails du match indisponibles pour le moment (direct injoignable et match absent des données du robot). Réessaie dans quelques minutes.');
+      $('stamp').textContent = ''; return;
+    }
+    dernier = { d: {}, g, D };
+    const essai = directDisponible() && !FINI.includes(g.st);
+    message = bandeau(directDisponible() ? 'erreur' : '', `Détails en direct indisponibles : score et probas au dernier passage du robot (${D.updated}).${essai ? ' Nouvel essai automatique toutes les 30 s.' : ' Recharge la page plus tard pour les détails.'}`);
+    $('stamp').textContent = `Source : robot (API NHL) · mis à jour le ${D.updated} (heure de Paris).`;
+  }
+  $('etat').innerHTML = message;
+  rendre();
+  // Rafraîchissement : 30 s pendant un match en cours (ou si le direct est en panne), page visible
+  const g = dernier.g;
+  if (directDisponible() && (DIRECT.includes(g.st) || (g.robot && !FINI.includes(g.st) && !A_VENIR.includes(g.st)) || (message && !FINI.includes(g.st))))
+    st.minuteur = setTimeout(() => document.visibilityState === 'visible' ? charger(true) : (st.attente = true), 30000);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.attente) { st.attente = false; charger(true); } });
+document.addEventListener('click', e => {
+  const b = e.target.closest('#marche button, #filtre button, #tout'); if (!b || !dernier) return;
+  if (b.id === 'tout') st.tout = !st.tout; else if (b.dataset.m) st.m = b.dataset.m; else st.filtre = b.dataset.f;
+  rendre();
+});
+surChangementTheme(() => dernier && rendre());
+addEventListener('DOMContentLoaded', () => charger());
+}
+</script>
+</body>
+</html>

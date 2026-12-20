@@ -1,0 +1,54 @@
+# CLAUDE.md — Props NHL
+
+Outil d'analyse des props joueurs NHL (but, passe, point). Site statique publié par GitHub Pages, données rafraîchies par GitHub Actions. Aucun serveur, aucune base de données : tout tient dans des fichiers JSON commités dans le dépôt.
+
+## Règles du projet
+- Ne rien casser : le modèle de probabilités, la mise à jour automatique et le suivi des pronos sont prioritaires.
+- Gratuit uniquement : GitHub Pages + GitHub Actions. Pas de nouvelle base de données ni de service payant.
+- Jamais de clé d'API dans le code ni dans `docs/`. La clé de cotes vit dans le secret GitHub `ODDS_API_KEY` et n'est lue que par `scripts/update.py` dans l'Action. Aucun appel à The Odds API depuis le navigateur.
+- Budget The Odds API : 500 crédits/mois. Coût d'un appel `events/{id}/odds` = nombre de marchés × nombre de régions. `/events` est gratuit. Chaque marché ajouté multiplie la conso : vérifier le budget avant.
+- Le modèle existe en DEUX copies qui doivent rester identiques : `modele()` dans `scripts/update.py` et `model()` dans `docs/index.html`. Toute modification doit être faite dans les deux.
+- Une étape à la fois, commits clairs, tester avant de commiter, attendre l'accord de Milane entre les étapes. Expliquer en français simple (débutant).
+
+## Structure
+```
+.github/workflows/update.yml   Action planifiée (3 passages/jour) + bouton manuel
+scripts/update.py              Collecte API NHL + cotes, calcule le modèle, note et règle les pronos
+docs/index.html                Tout le site (HTML + CSS + JS dans un seul fichier)
+docs/data.json                 Données du jour (généré, ne pas éditer à la main)
+docs/picks.json                Historique des pronos (généré, ne pas éditer à la main)
+docs/.nojekyll                 Désactive Jekyll sur Pages
+```
+
+## Flux des données
+1. `update.yml` tourne à 13:17, 17:17 et 21:17 UTC (14h17, 18h17, 22h17 à Paris en hiver), ou à la main via « Run workflow ».
+2. `update.py` appelle l'API publique NHL `https://api-web.nhle.com/v1` :
+   - `/standings/now` → `teams` (bilan, buts pour/contre, 10 derniers)
+   - `/schedule/{date}` → `days` (jour NHL courant + suivant, date de New York)
+   - `/club-stats/{équipe}/now` → `cs` (patineurs ≥ 5 matchs, gardiens)
+   - `/gamecenter/{id}/boxscore` → règlement des pronos terminés
+3. Cotes : The Odds API, marché `player_goal_scorer_anytime`, région `us`, 1 appel par match du jour, une seule fois par match (cache dans `data.json` → `odds`). Clé de correspondance des noms : `cle()` (« C. McDavid » → « c mcdavid »).
+4. L'Action commite `docs/data.json` et `docs/picks.json` (« Données NHL AAAA-MM-JJ ») ; Pages republie `docs/`.
+
+## Formats
+`data.json` : `{odds, updated, standingsDate, days, teams, cs}`
+- `cs[EQ].sk` = `[nom, poste, matchs, buts, passes, points, tirs, temps_glace_s, buts_PP, playerId]`
+- `cs[EQ].go` = `[nom, titularisations, %arrêts]`
+- `odds[gameId][cle_nom]` = `[meilleure_cote, proba_implicite_moyenne, nb_bookmakers]`
+
+`picks.json` : liste de `{id, date, game, pid, player, team, opp, m, p, odds, mkt, res}`
+- `m` : `g` but, `a` passe, `p` point ; `p` = proba du modèle (cote juste = 1/p)
+- `odds` / `mkt` : cote bookmaker (but uniquement pour l'instant)
+- `res` : `null` en attente, `1` réussi, `0` raté, `"absent"` n'a pas joué (exclu du bilan)
+- Seuils d'enregistrement : `SEUILS` dans `update.py` (but 30 %, passe 35 %, point 55 %), joueurs ≥ 10 min de glace.
+
+## Commandes
+```bash
+python3 scripts/update.py          # exécution locale (réseau vers api-web.nhle.com requis ; sans ODDS_API_KEY, garde les cotes existantes)
+python3 -m py_compile scripts/update.py
+python3 -m http.server -d docs 8000   # voir le site en local sur http://localhost:8000
+```
+Pas de dépendance externe : Python 3.12 standard uniquement.
+
+## Publication
+GitHub Pages, source = branche par défaut, dossier `/docs`. Le bot pousse aussi sur cette branche : faire `git pull --rebase` avant de pousser.

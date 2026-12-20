@@ -1,0 +1,108 @@
+"""Test hors-ligne de scripts/update.py : fausse API NHL (construite depuis docs/data.json et tests/fixtures)
+et fausse The Odds API. Ne touche pas aux vrais fichiers : travaille sur une copie de docs/ dans un dossier temporaire.
+Lancer : python3 tests/test_update.py"""
+import json, os, shutil, sys, io, tempfile
+from datetime import datetime, timezone
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..")); W = os.path.join(tempfile.mkdtemp(), "docs")
+sys.path.insert(0, REPO + "/scripts")
+import update as U
+
+D0 = json.load(open(REPO + "/docs/data.json"))
+NOW = datetime(2026, 12, 20, 19, 30, tzinfo=timezone.utc)
+class FDT(datetime):
+    @classmethod
+    def now(cls, tz=None): return NOW.astimezone(tz) if tz else NOW.replace(tzinfo=None)
+U.datetime = FDT
+
+def fake_get(path):
+    if path == "/standings/now":
+        return {"standings": [{"teamAbbrev": {"default": k}, "teamName": {"default": t["n"]}, "gamesPlayed": t["gp"],
+                "goalFor": t["gf"], "goalAgainst": t["ga"], "wins": t["w"], "losses": t["l"], "otLosses": t["ot"],
+                "l10Wins": 5, "l10Losses": 3, "l10OtLosses": 2, "date": "2026-12-20"} for k, t in D0["teams"].items()]}
+    if path.startswith("/score/"):   # matchs d'hier : réponse réelle enregistrée dans tests/fixtures
+        return json.load(open(f"{REPO}/tests/fixtures/v1{path}.json"))
+    if path.startswith("/schedule/"):
+        def g(x):
+            a, h = {"abbrev": x["a"]}, {"abbrev": x["h"]}
+            if "sa" in x: a["score"], h["score"] = x["sa"], x["sh"]
+            return {"id": x["id"], "startTimeUTC": x["t"], "awayTeam": a, "homeTeam": h, "gameState": x["st"]}
+        return {"gameWeek": [{"date": d["date"], "games": [g(x) for x in d["games"]]} for d in D0["days"]]}
+    if path.startswith("/club-stats/"):
+        ab = path.split("/")[2]; cs = D0["cs"][ab]
+        return {"skaters": [{"firstName": {"default": p[0][0]}, "lastName": {"default": p[0][3:]}, "positionCode": p[1],
+                 "gamesPlayed": p[2], "goals": p[3], "assists": p[4], "points": p[5], "shots": p[6],
+                 "avgTimeOnIcePerGame": p[7], "powerPlayGoals": p[8], "playerId": p[9]} for p in cs["sk"]],
+                "goalies": [{"firstName": {"default": "X"}, "lastName": {"default": "Y"}, "gamesStarted": 1, "savePercentage": .9}]}
+    if "/boxscore" in path:
+        gid = int(path.split("/")[2])
+        st = next((x["st"] for d in D0["days"] for x in d["games"] if x["id"] == gid), "OFF")
+        return {"gameState": st, "awayTeam": {"score": 1}, "homeTeam": {"score": 2}, "playerByGameStats": {}}
+    raise AssertionError(path)
+U.get = fake_get
+
+CALLS = []
+class Resp(io.BytesIO):
+    def __init__(self, obj, left): super().__init__(json.dumps(obj).encode()); self.headers = {"x-requests-remaining": str(left), "x-requests-used": "0"}
+    def __enter__(self): return self
+    def __exit__(self, *a): pass
+STATE = {"left": 400}
+def fake_urlopen(url, timeout=30):
+    if "/events?" in url:
+        return Resp([{"id": "ev" + x["h"], "commence_time": x["t"], "home_team": D0["teams"][x["h"]]["n"]} for d in D0["days"] for x in d["games"]], STATE["left"])
+    CALLS.append(url.split("/events/")[1].split("/")[0]); STATE["left"] -= 1
+    return Resp({"bookmakers": []}, STATE["left"])   # cotes pas encore publiées
+U.urllib.request.urlopen = fake_urlopen
+os.environ["ODDS_API_KEY"] = "factice"
+
+def setup(odds_remove, credits_left=400, extra_picks=()):
+    if os.path.exists(W): shutil.rmtree(W)
+    shutil.copytree(REPO + "/docs", W); U.ROOT = W
+    d = json.load(open(W + "/data.json"))
+    for k in odds_remove: d["odds"].pop(k, None)
+    d["credits"]["left"] = credits_left; STATE["left"] = credits_left
+    json.dump(d, open(W + "/data.json", "w"))
+    p = json.load(open(W + "/picks.json")) + list(extra_picks)
+    json.dump(p, open(W + "/picks.json", "w"))
+def run():
+    CALLS.clear(); U.main(); return json.load(open(W + "/data.json")), json.load(open(W + "/picks.json"))
+
+orig = json.load(open(REPO + "/docs/picks.json"))
+# 1. Cotes manquantes pour DET (22h, dans la fenêtre), BUF (23h), BOS (commencé), COL (01h : dans la fenêtre de 6h)
+setup(["2026020578", "2026020579", "2026020576", "2026020584"],
+      extra_picks=[{"id": "T1", "date": "2026-12-20", "game": 2026020576, "pid": 1, "player": "A. Test", "team": "BOS", "opp": "PHI",
+                    "m": "g", "p": .3, "odds": None, "mkt": None, "res": None, "ts": "2026-12-20T18:05:00Z"},
+                   {"id": "T2", "date": "2026-12-20", "game": 2026020576, "pid": 2, "player": "B. Test", "team": "BOS", "opp": "PHI",
+                    "m": "g", "p": .3, "odds": None, "mkt": None, "res": None, "ts": "2026-12-20T17:00:00Z"}])
+d, p = run(); print("passage 1 : appels payants", sorted(CALLS), "oddsTry", d["oddsTry"])
+# veille : matchs d'hier (9), avec leur résultat lu dans la feuille de match
+assert d["veille"]["date"] == "2026-12-19" and len(d["veille"]["games"]) == 9, d["veille"]["date"]
+assert all(str(g["id"]) in d["res"] for g in d["veille"]["games"]), "résultats d'hier"
+print("veille OK :", [(g["a"], g["sa"], g["h"], g["sh"]) for g in d["veille"]["games"]][:3])
+assert sorted(CALLS) == ["evBUF", "evCOL", "evDET"], CALLS   # BOS commencé : jamais payé
+d, p = run(); print("passage 2 : appels payants", sorted(CALLS), "oddsTry", d["oddsTry"])
+assert len(CALLS) == 3
+d, p = run(); print("passage 3 : appels payants", sorted(CALLS), "oddsTry", d["oddsTry"])
+assert CALLS == [], "au-delà de 2 essais : plus d'appel"
+# late
+t = {x["id"]: x for x in p}
+assert t["T1"].get("late") is True and "late" not in t["T2"], (t["T1"], t["T2"])
+# pronos existants intacts (aucun champ modifié)
+for x in orig: assert t[x["id"]] == x, x["id"]
+nouveaux = [x for x in p if x["id"] not in {o["id"] for o in orig} and x["id"] not in ("T1", "T2")]
+print("nouveaux pronos", len(nouveaux), "tous avec ts:", all("ts" in x for x in nouveaux), "late:", sum(bool(x.get("late")) for x in nouveaux))
+started = {x["id"] for dd in D0["days"] for x in dd["games"] if x["st"] not in ("FUT", "PRE") or x["t"] <= "2026-12-20T19:30:00Z"}
+assert not any(x["game"] in started for x in nouveaux)
+# 2. Réserve de crédits
+setup(["2026020578"], credits_left=10); d, p = run(); print("réserve 10 crédits : appels", CALLS); assert CALLS == []
+# 3. Fenêtre de 6h : à 12h UTC, le match de 22h n'est pas encore cherché
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
+setup(["2026020578", "2026020584"]); d, p = run(); print("12h UTC : appels", CALLS); assert CALLS == []
+print("OK")
+# 4. Création de pronos : on retire de la copie ceux du match DET (22h) et on vérifie qu'ils reviennent, avec ts et sans late
+NOW = datetime(2026, 12, 20, 19, 30, tzinfo=timezone.utc)
+setup([]); pk = json.load(open(W + "/picks.json")); n0 = sum(x["game"] == 2026020578 for x in pk)
+json.dump([x for x in pk if x["game"] != 2026020578], open(W + "/picks.json", "w"))
+d, p = run(); re_ = [x for x in p if x["game"] == 2026020578]
+print("pronos DET recréés", len(re_), "sur", n0, "ts", re_[0]["ts"] if re_ else None, "late", any(x.get("late") for x in re_))
+assert len(re_) == n0 and all(x["ts"] == "2026-12-20T19:30:00Z" and not x.get("late") for x in re_)
+print("OK création")

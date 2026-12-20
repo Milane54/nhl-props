@@ -1,7 +1,8 @@
 /* Composants réutilisables (à charger après js/theme.js).
    - rendreTriable(table) : tri d'un tableau .tableau en cliquant sur les en-têtes.
    - graphique(canvas, fabrique) : graphique Chart.js aux couleurs de la charte, redessiné au changement de thème.
-   - bandeau(type, texte) : HTML d'un bandeau d'info, d'alerte ou d'erreur. */
+   - bandeau(type, texte) : HTML d'un bandeau d'info, d'alerte ou d'erreur.
+   - <nav id="nav" data-page="props"></nav> : barre de navigation principale (remplie automatiquement). */
 (() => {
   /* --- Tableau triable ---
      Chaque <th> devient un bouton. Valeur de tri d'une cellule : data-v si présent, sinon son texte.
@@ -54,4 +55,16 @@
   /* --- Bandeau --- */
   const echap = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   window.bandeau = (type, texte) => `<div class="bandeau ${type || ''}" role="${type === 'erreur' ? 'alert' : 'status'}">${echap(texte)}</div>`;
+
+  /* --- Navigation principale ---
+     Seulement les pages qui existent (Classements, Fiabilité et Plus arriveront avec leurs lots). */
+  const PAGES = [['index.html', 'matchs', 'Matchs', '🏒'], ['props.html', 'props', 'Props', '🎯']];
+  document.addEventListener('DOMContentLoaded', () => {
+    const nav = document.getElementById('nav');
+    if (!nav) return;
+    nav.className = 'nav-principale fixe';
+    nav.setAttribute('aria-label', 'Navigation principale');
+    nav.innerHTML = '<ul>' + PAGES.map(([url, id, nom, ic]) =>
+      `<li><a href="${url}"${nav.dataset.page === id ? ' aria-current="page"' : ''}><span class="ic" aria-hidden="true">${ic}</span>${nom}</a></li>`).join('') + '</ul>';
+  });
 })();

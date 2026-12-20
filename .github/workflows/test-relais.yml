@@ -1,0 +1,23 @@
+# TEMPORAIRE : vérifie le relais Cloudflare déployé (lecture seule). Sera supprimé après le test.
+name: Test relais Cloudflare
+on:
+  push:
+    branches: [claude/nifty-pasteur-r3skjx]
+    paths: [.github/workflows/test-relais.yml]
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          W=https://nhl-proxy.pezeril4.workers.dev
+          t(){ echo "=== $1"; shift; curl -s -o r.txt -D h.txt -w "statut %{http_code} · %{time_total}s\n" "$@"; grep -iE "^access-control|^cache-control|^content-type|^cf-cache-status|^age" h.txt || true; head -c 120 r.txt; echo; }
+          t "GET score/now depuis le site" -H "Origin: https://milane54.github.io" -L "$W/v1/score/now"
+          t "GET score/now 2e fois (cache ?)" -H "Origin: https://milane54.github.io" "$W/v1/score/now"
+          t "GET play-by-play" -H "Origin: https://milane54.github.io" "$W/v1/gamecenter/2026020577/play-by-play"
+          t "OPTIONS" -X OPTIONS -H "Origin: https://milane54.github.io" -H "Access-Control-Request-Method: GET" "$W/v1/score/now"
+          t "POST (doit être refusé 405)" -X POST -H "Origin: https://milane54.github.io" "$W/v1/score/now"
+          t "autre site (doit être refusé 403)" -H "Origin: https://autre.example" "$W/v1/score/now"
+          t "hors /v1 (doit être refusé 404)" "$W/"

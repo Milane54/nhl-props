@@ -41,12 +41,30 @@ def credits_lus(r, credits):
                         "at": datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d %H:%M")})
 
 
-def cotes(games, anciennes, credits):
-    """Cotes « buteur à tout moment » via The Odds API (bookmakers US). 1 crédit par match, une seule fois par match.
+FENETRE_COTES = 6 * 3600   # on ne cherche les cotes d'un match que dans les 6 h avant son début
+ESSAIS_MAX = 2             # au plus 2 appels payants par match (si les cotes ne sont pas encore publiées)
+RESERVE_CREDITS = 15       # en dessous, plus aucun appel payant (sécurité du budget mensuel)
+
+
+def cotes(games, anciennes, credits, essais, maintenant):
+    """Cotes « buteur à tout moment » via The Odds API (bookmakers US). 1 crédit par appel.
+    Un match n'est payé qu'une fois : dès qu'on a ses cotes, elles sont gardées (cache `odds`).
+    Garde-fous pour le passage horaire :
+      - seulement les matchs pas encore commencés et qui commencent dans moins de 6 h ;
+      - au plus ESSAIS_MAX appels par match (compteur `essais`, enregistré dans data.json → oddsTry) ;
+      - plus d'appel si les crédits restants passent sous RESERVE_CREDITS.
     `credits` est mis à jour avec les crédits restants lus dans les réponses (la liste des matchs est gratuite)."""
     key = os.environ.get("ODDS_API_KEY")
     if not key:
         return anciennes
+    if credits.get("left") is not None and credits["left"] < RESERVE_CREDITS:
+        print("cotes : réserve de crédits atteinte, aucun appel payant")
+        return anciennes
+    eligibles = [g for g in games if not anciennes.get(str(g["id"])) and pas_commence(g, maintenant)
+                 and (debut(g) - maintenant).total_seconds() <= FENETRE_COTES
+                 and essais.get(str(g["id"]), 0) < ESSAIS_MAX]
+    if not eligibles:
+        return anciennes  # rien à chercher : on n'appelle même pas la liste des matchs
     base = "https://api.the-odds-api.com/v4/sports/icehockey_nhl"
     try:
         with urllib.request.urlopen(f"{base}/events?apiKey={urllib.parse.quote(key)}", timeout=30) as r:
@@ -56,15 +74,16 @@ def cotes(games, anciennes, credits):
         print("cotes : liste des matchs indisponible", e)
         return anciennes
     out = dict(anciennes)
-    for g in games:
+    for g in eligibles:
         gid = str(g["id"])
-        if out.get(gid):
-            continue  # déjà récupérées : on économise les crédits
+        if credits.get("left") is not None and credits["left"] < RESERVE_CREDITS:
+            break
         ev = next((e for e in events if abs(datetime.fromisoformat(e["commence_time"].replace("Z", "+00:00")).timestamp()
                    - datetime.fromisoformat(g["t"].replace("Z", "+00:00")).timestamp()) < 3 * 3600
                    and g["hn"].split()[-1].lower() in e["home_team"].lower()), None)
         if not ev:
             continue
+        essais[gid] = essais.get(gid, 0) + 1  # compté avant l'appel : un appel en erreur peut aussi coûter
         try:
             url = f"{base}/events/{ev['id']}/odds?apiKey={urllib.parse.quote(key)}&regions=us&markets=player_goal_scorer_anytime&oddsFormat=decimal"
             with urllib.request.urlopen(url, timeout=30) as r:
@@ -172,7 +191,8 @@ def main():
     jour_games = [dict(g, hn=teams[g["h"]]["n"]) for d in days if d["date"] == jour.isoformat() for g in d["games"]]
     odds = {k: v for k, v in (ancien.get("odds") or {}).items() if k in ids}
     credits = dict(ancien.get("credits") or {})
-    odds = cotes(jour_games, odds, credits)
+    essais = {k: v for k, v in (ancien.get("oddsTry") or {}).items() if k in ids}  # appels payants déjà faits par match
+    odds = cotes(jour_games, odds, credits, essais, maintenant)
 
     # --- probabilités « avant-match » figées ---
     # Tant qu'un match n'a pas commencé, on (re)calcule et on garde les probas de chaque joueur.
@@ -196,7 +216,7 @@ def main():
 
     data = {"odds": odds, "updated": datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d %H:%M"),
             "standingsDate": st["standings"][0].get("date", jour.isoformat()),
-            "days": days, "teams": teams, "cs": cs, "pre": pre, "credits": credits,
+            "days": days, "teams": teams, "cs": cs, "pre": pre, "credits": credits, "oddsTry": essais,
             "res": {k: v for k, v in (ancien.get("res") or {}).items() if k in ids}}
     ecrire("data.json", data)  # écrit une première fois : si la suite plante, les données du jour sont quand même là
 
@@ -224,6 +244,17 @@ def main():
                                           "team": ab, "opp": opp, "m": m, "p": round(pr[m], 4), "res": None,
                                           "ts": maintenant.strftime("%Y-%m-%dT%H:%M:%SZ")})  # heure d'enregistrement
                             deja.add(pid); ajoutes += 1
+
+    # --- pronos tardifs ---
+    # Filet de sécurité : un prono dont l'heure d'enregistrement (ts) est postérieure ou égale au début
+    # du match est marqué late: true (exclu de tous les bilans). Ne s'applique qu'aux pronos qui ont un ts ;
+    # on ne retire jamais un late existant.
+    debuts = {g["id"]: debut(g) for d in days for g in d["games"]}
+    tardifs = 0
+    for x in picks:
+        if x.get("ts") and not x.get("late") and x["game"] in debuts:
+            if datetime.fromisoformat(x["ts"].replace("Z", "+00:00")) >= debuts[x["game"]]:
+                x["late"] = True; tardifs += 1
 
     # --- règlement des pronos des matchs terminés ---
     # complète la cote des pronos du jour notés avant la sortie des cotes
@@ -265,7 +296,7 @@ def main():
     ecrire("data.json", data)
     ecrire("picks.json", picks)
     print(f"jour {jour} · {sum(len(d['games']) for d in days)} matchs · {ajoutes} pronos ajoutés · "
-          f"{ignores} matchs déjà commencés ignorés · {regles} réglés · crédits restants {credits.get('left', '?')}")
+          f"{ignores} matchs déjà commencés ignorés · {tardifs} marqués late · {regles} réglés · crédits restants {credits.get('left', '?')}")
 
 
 if __name__ == "__main__":

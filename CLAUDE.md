@@ -31,14 +31,21 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
 4. L'Action commite `docs/data.json` et `docs/picks.json` (« Données NHL AAAA-MM-JJ ») ; Pages republie `docs/`.
 
 ## Formats
-`data.json` : `{odds, updated, standingsDate, days, teams, cs}`
+`data.json` : `{odds, updated, standingsDate, days, teams, cs, pre, res, credits}`
+- `days[].games[]` = `{id, t, a, h, st, sa?, sh?}` : `st` état NHL (FUT/PRE à venir, LIVE/CRIT en cours, OFF/FINAL terminé), `sa`/`sh` score extérieur/domicile
+- `pre[gameId][playerId]` = `[P(but), P(passe), P(point)]` figées avant le début du match (plus recalculées ensuite)
+- `res[gameId]` = `{s: [score ext, score dom], pl: {playerId: [buts, passes]}}` pour les matchs terminés
+- `credits` = `{left, used, at}` lus dans les en-têtes de The Odds API
 - `cs[EQ].sk` = `[nom, poste, matchs, buts, passes, points, tirs, temps_glace_s, buts_PP, playerId]`
 - `cs[EQ].go` = `[nom, titularisations, %arrêts]`
 - `odds[gameId][cle_nom]` = `[meilleure_cote, proba_implicite_moyenne, nb_bookmakers]`
 
-`picks.json` : liste de `{id, date, game, pid, player, team, opp, m, p, odds, mkt, res}`
+`picks.json` : liste de `{id, date, game, pid, player, team, opp, m, p, odds, mkt, res, ts?, late?}`
+- On n'efface ni ne renomme jamais un champ ; on peut en ajouter.
+- Pronos notés UNIQUEMENT pour les matchs pas encore commencés (`pas_commence()`). `ts` = heure d'enregistrement (UTC).
+- `late: true` = noté après le début du match (bug corrigé le 20/12/2026) : exclu de tous les bilans.
 - `m` : `g` but, `a` passe, `p` point ; `p` = proba du modèle (cote juste = 1/p)
-- `odds` / `mkt` : cote bookmaker (but uniquement pour l'instant)
+- `odds` = meilleure cote US (un seul bookmaker) ; `mkt` = proba implicite moyenne US (cote moyenne = 1/mkt). But uniquement.
 - `res` : `null` en attente, `1` réussi, `0` raté, `"absent"` n'a pas joué (exclu du bilan)
 - Seuils d'enregistrement : `SEUILS` dans `update.py` (but 30 %, passe 35 %, point 55 %), joueurs ≥ 10 min de glace.
 

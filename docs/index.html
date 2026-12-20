@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Props NHL</title>
+<meta name="claude:search" content="Outil d'analyse des props joueurs NHL : probabilité de marquer, de faire une passe ou un point pour chaque joueur des matchs du jour. On choisit un match, on compare la probabilité du modèle à la cote du bookmaker et un robot note chaque jour les pronos du modèle et vérifie les résultats. Look patinoire, glace blanche, ligne rouge et ligne bleue, chiffres façon tableau d'affichage.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef5f8,#08141d);--card:light-dark(#fff,#0f2230);--ink:light-dark(#0a1b27,#e8f1f5);--mute:light-dark(#4f6573,#93a9b6);--line:light-dark(#d3e1e8,#1d3546);--red:#d62839;--blue:light-dark(#1f56c4,#5b8cff);--good:light-dark(#0b7a4b,#3ed497)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;line-height:1.05;margin:0}
+h2{font-size:30px;margin-bottom:12px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{background:var(--ink);color:var(--bg);position:relative;overflow:hidden}
+header::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 0 62%,var(--red) 62% calc(62% + 6px),transparent 0 78%,var(--blue) 78% calc(78% + 10px),transparent 0)}
+header .wrap{position:relative;padding-block:28px 22px}
+header h1{font-size:clamp(40px,9vw,60px)}
+header p{margin:8px 0 0;max-width:60ch;opacity:.85;font-size:15px}
+.days{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.days button{background:transparent;border:2px solid currentColor;border-radius:999px;padding:8px 16px;min-height:44px;font-weight:600}
+.days button[aria-pressed=true]{background:var(--bg);color:var(--ink);border-color:var(--bg)}
+</style>
+<header><div class="wrap">
+<h1>Props NHL</h1>
+<p>Probabilités de but, de passe et de point pour chaque joueur, calculées sur les stats de la saison. <span id="stamp"></span></p>
+<div class="days" id="days"></div>
+</div></header>
+
+<style>
+.games{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:16px 0 6px}
+.g{flex:none;scroll-snap-align:start;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px 14px;min-width:168px;text-align:left}
+.g[aria-pressed=true]{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.g .num{font-size:26px;display:block}
+.g small{color:var(--mute);font-size:13px;display:block}
+.g.all .num{color:var(--red)}
+</style>
+<section class="wrap"><div class="games" id="games" aria-label="Matchs"></div></section>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0 6px}
+.seg{display:inline-flex;background:var(--card);border:2px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:none;padding:10px 16px;min-height:44px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.bar input[type=search]{flex:1 1 180px;font-size:16px;padding:10px 12px;min-height:44px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+.bar label{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--mute);min-height:44px}
+.bar label input{width:20px;height:20px}
+.match{margin:14px 0 4px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+.match .num{font-size:34px}
+.match span{color:var(--mute);font-size:14px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden}
+th{font-size:13px;color:var(--mute);font-weight:600;text-align:right;padding:10px 12px;border-bottom:2px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}
+tbody tr:hover,tbody tr.sel{background:light-dark(#e3eef4,#14303f)}
+td b{font-weight:600}
+td small{color:var(--mute);display:block;font-size:12px}
+.pc{display:inline-grid;grid-template-columns:52px 42px;align-items:center;gap:6px;justify-content:end}
+.pc i{display:block;height:8px;border-radius:4px;background:var(--red)}
+.pc em{font-style:normal;font-weight:700}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+</style>
+<section class="wrap">
+<div class="bar">
+<div class="seg" id="mkt"><button data-m="g" aria-pressed="true">Buteur</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button></div>
+<input type="search" id="q" placeholder="Chercher un joueur" aria-label="Chercher un joueur">
+<label><input type="checkbox" id="nod"> Sans défenseurs</label>
+</div>
+<div class="match" id="match"></div>
+<table class="stack" id="tbl"><thead><tr><th>Joueur</th><th>Proba</th><th>Cote juste</th><th>Tirs/m</th><th>Temps de glace</th><th>Buts saison</th><th>Buts PP</th></tr></thead><tbody></tbody></table>
+<p class="note">Joueurs avec au moins 5 matchs et 10 min de glace par match. Les blessés et les rotations ne sont pas détectés : vérifie les compositions avant de jouer.</p>
+</section>
+
+<style>
+.ana{background:var(--ink);color:var(--bg);margin-top:28px}
+.ana .wrap{padding-block:24px;display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.ana h2{color:var(--bg)}
+.ana .who{font-size:15px;opacity:.85}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.trio div{border:1px solid color-mix(in srgb,var(--bg) 30%,transparent);border-radius:12px;padding:10px}
+.trio .num{font-size:30px}
+.trio small{display:block;font-size:13px;opacity:.8}
+.calc label{display:block;font-size:14px;opacity:.85;margin-bottom:6px}
+.calc .row{display:flex;gap:8px;flex-wrap:wrap}
+.calc input{font-size:16px;padding:10px 12px;min-height:44px;border-radius:12px;border:2px solid transparent;width:120px;background:var(--bg);color:var(--ink)}
+.calc .seg{background:transparent;border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
+.calc .seg button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+.out{margin-top:12px;font-size:15px}
+.out .num{font-size:40px;display:block}
+.v-good{color:#4ee0a3}.v-bad{color:#ff8a95}
+.btn{background:var(--red);color:#fff;border:0;border-radius:12px;padding:10px 18px;min-height:44px;font-weight:600;margin-top:12px}
+.btn[disabled]{opacity:.45;cursor:default}
+</style>
+<section class="ana" id="ana"><div class="wrap">
+<div>
+<h2 id="aname">Choisis un joueur</h2>
+<div class="who" id="awho">Touche une ligne du tableau pour l'analyser ici.</div>
+<div class="trio" id="atrio"></div>
+</div>
+<div class="calc">
+<label for="odds">Cote du bookmaker</label>
+<div class="row">
+<input id="odds" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="ex. 3.20">
+<div class="seg" id="amkt"><button data-m="g" aria-pressed="true">But</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button></div>
+</div>
+<div class="out" id="out"></div>
+</div>
+</div></section>
+
+<style>
+.hist{padding-block:28px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+.kpis div{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px}
+.kpis .num{font-size:36px;display:block}
+.kpis small{color:var(--mute);font-size:13px}
+.cal{background:var(--card);border-radius:14px;padding:14px;margin-bottom:16px}
+.cal h3{margin:0 0 4px;font-size:16px}
+.cal p{margin:0 0 10px;font-size:14px;color:var(--mute)}
+.cr{display:grid;grid-template-columns:70px 1fr;gap:4px 10px;align-items:center;margin-bottom:8px;font-size:13px}
+.cr .t{position:relative;height:22px;background:var(--bg);border-radius:6px}
+.cr .t i{position:absolute;left:0;top:0;bottom:0;background:var(--blue);border-radius:6px}
+.cr .t b{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--red)}
+.cr .t span{position:absolute;right:6px;top:2px;font-size:12px}
+.pl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pl li{background:var(--card);border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.pl li div{flex:1 1 200px}
+.pl small{color:var(--mute);display:block;font-size:13px}
+.pl button{border:2px solid var(--line);background:none;border-radius:10px;min-height:44px;min-width:44px;padding:0 12px;font-weight:600}
+.pl button[aria-pressed=true].w{background:var(--good);border-color:var(--good);color:#fff}
+.pl button[aria-pressed=true].l{background:var(--red);border-color:var(--red);color:#fff}
+.empty{color:var(--mute)}
+.res{font-weight:700;min-width:44px;text-align:right}.r1{color:var(--good)}.r0{color:var(--red)}.rabsent,.rnull{color:var(--mute);font-weight:500}
+</style>
+<section class="wrap hist">
+<h2>Pronos du modèle</h2>
+<p class="note" style="margin:-4px 0 14px">Chaque jour, le robot note tous les joueurs au-dessus de 30 % (but), 35 % (passe) et 55 % (point), puis lit les feuilles de match pour savoir s'ils ont réussi. Aucune action de ta part.</p>
+<div class="seg" id="hm" style="margin-bottom:14px"><button data-m="g" aria-pressed="true">But</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button><button data-m="all" aria-pressed="false">Tous</button></div>
+<div class="kpis" id="kpis"></div>
+<div class="cal"><h3>Le modèle est-il juste ?</h3><p>Barre bleue : taux réel de réussite. Trait rouge : probabilité moyenne annoncée. Sur 200 pronos ou plus par marché, les deux doivent se rejoindre.</p><div id="cal"></div></div>
+<ul class="pl" id="pl"></ul>
+</section>
+
+<style>
+.meth{border-top:2px solid var(--line);padding-block:24px 48px}
+.meth details{background:var(--card);border-radius:14px;padding:14px 16px}
+.meth summary{font-weight:600;cursor:pointer;min-height:24px}
+.meth li{margin-bottom:6px}
+code{font-size:14px;overflow-wrap:anywhere}
+</style>
+<section class="wrap meth">
+<details><summary>Comment les probabilités sont calculées</summary>
+<ol>
+<li>Tirs par match du joueur, légèrement ramenés vers la moyenne de son poste (attaquant ou défenseur).</li>
+<li>Pourcentage de réussite au tir, lissé vers la moyenne du poste avec l'équivalent de 100 tirs : un joueur à 3 buts sur 10 tirs n'est pas compté à 30 %, et les gros buteurs sont légèrement freinés.</li>
+<li>Buts attendus <code>λ = tirs/m × % réussite × défense adverse × domicile</code>. Défense adverse = buts encaissés par match de l'adversaire / moyenne de la ligue, pondéré à 50 %. Domicile +4 %, extérieur −4 %.</li>
+<li>Passes attendues : passes par match lissées (8 matchs fictifs à la moyenne du poste), mêmes ajustements.</li>
+<li><code>P(au moins 1) = 1 − e^(−λ)</code>. Point : λ but + λ passe.</li>
+<li>Valeur d'un pari : <code>proba × cote − 1</code>. Positif = le modèle pense que la cote est trop haute. La marge du bookmaker (5 à 10 % sur ces marchés) rend les petits écarts peu fiables.</li>
+</ol>
+<p class="note">Limites : stats de toute la saison, sans la forme récente, ni la ligne et le temps de power play du soir, ni les blessures.</p>
+</details>
+</section>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=x=>Math.round(x*100)+' %';
+const st={day:0,game:-1,m:'g',am:'g',q:'',nod:false,sel:null,hm:'g'};
+let D,T,AV,LG,rows=[],pronos=[];
+
+function prep(){
+  T=D.teams;let gp=0,ga=0;for(const k in T){gp+=T[k].gp;ga+=T[k].ga}LG=ga/gp;
+  const s={F:[0,0,0,0],D:[0,0,0,0]};
+  for(const k in D.cs)for(const p of D.cs[k].sk){const g=s[p[1]==='D'?'D':'F'];g[0]+=p[2];g[1]+=p[3];g[2]+=p[4];g[3]+=p[6]}
+  AV={};for(const k in s){const[gp,g,a,sh]=s[k];AV[k]={spg:sh/gp,sh:g/sh,apg:a/gp}}
+}
+function model(p,opp,home){
+  const[,pos,gp,g,a,,s]=p,av=AV[pos==='D'?'D':'F'];
+  const spg=(s+3*av.spg)/(gp+3),sh=(g+100*av.sh)/(s+100);
+  const oF=1+.5*((T[opp].ga/T[opp].gp)/LG-1),hF=home?1.04:.96;
+  const lg=spg*sh*oF*hF,la=(a+8*av.apg)/(gp+8)*oF*hF;
+  return{g:1-Math.exp(-lg),a:1-Math.exp(-la),p:1-Math.exp(-(lg+la)),spg};
+}
+const when=t=>new Date(t).toLocaleString('fr-FR',{timeZone:'Europe/Paris',weekday:'short',hour:'2-digit',minute:'2-digit'});
+const goalie=ab=>{const g=[...D.cs[ab].go].sort((x,y)=>y[1]-x[1])[0];return g?`${g[0]} (${(g[2]*100).toFixed(1)} %)`:'?'};
+const rec=ab=>{const t=T[ab];return `${t.w}-${t.l}-${t.ot}`};
+
+function build(){
+  const day=D.days[st.day];rows=[];
+  day.games.forEach((g,gi)=>{
+    for(const[ab,opp,home]of[[g.a,g.h,0],[g.h,g.a,1]])
+      for(const p of D.cs[ab].sk){if(p[2]<5||p[7]<600)continue;rows.push({...model(p,opp,home),pl:p,ab,opp,home,gi,t:g.t})}
+  });
+}
+function renderDays(){
+  $('days').innerHTML=D.days.map((d,i)=>`<button data-i="${i}" aria-pressed="${i===st.day}">${esc(new Date(d.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'short'}))} · ${d.games.length} matchs</button>`).join('');
+}
+function renderGames(){
+  const gs=D.days[st.day].games;
+  $('games').innerHTML=`<button class="g all" data-i="-1" aria-pressed="${st.game<0}"><span class="num">Top du jour</span><small>Tous les matchs</small></button>`+
+  gs.map((g,i)=>`<button class="g" data-i="${i}" aria-pressed="${st.game===i}"><span class="num">${esc(g.a)} @ ${esc(g.h)}</span><small>${esc(when(g.t))}</small></button>`).join('');
+}
+function renderTable(){
+  const m=st.m,q=st.q.toLowerCase();
+  let r=rows.filter(x=>(st.game<0||x.gi===st.game)&&(!st.nod||x.pl[1]!=='D')&&(!q||x.pl[0].toLowerCase().includes(q)));
+  r.sort((a,b)=>b[m]-a[m]);if(st.game<0)r=r.slice(0,40);
+  if(st.game<0){$('match').innerHTML=`<span class="num">Les 40 meilleures probabilités</span><span>tous les matchs du jour</span>`}
+  else{const g=D.days[st.day].games[st.game];
+    $('match').innerHTML=`<span class="num">${esc(T[g.a].n)} @ ${esc(T[g.h].n)}</span><span>${esc(when(g.t))} · bilans ${rec(g.a)} / ${rec(g.h)} · gardiens probables : ${esc(goalie(g.a))} / ${esc(goalie(g.h))}</span>`}
+  const mx=Math.max(...r.map(x=>x[m]),.01);
+  $('tbl').tBodies[0].innerHTML=r.map(x=>{const p=x.pl,id=x.ab+'|'+p[0];const toi=`${Math.floor(p[7]/60)}:${String(p[7]%60).padStart(2,'0')}`;
+    return `<tr data-id="${esc(id)}" class="${st.sel===id?'sel':''}"><td><b>${esc(p[0])}</b><small>${esc(x.ab)} ${x.home?'vs':'@'} ${esc(x.opp)} · ${esc(p[1])}</small></td><td><span class="pc"><i style="width:${Math.round(x[m]/mx*52)}px"></i><em>${pct(x[m])}</em></span></td><td>${(1/x[m]).toFixed(2)}</td><td>${x.spg.toFixed(1)}</td><td>${toi}</td><td>${p[3]} en ${p[2]} m</td><td>${p[8]}</td></tr>`}).join('')||`<tr><td colspan="7" class="empty">Aucun joueur.</td></tr>`;
+}
+function cur(){return rows.find(x=>x.ab+'|'+x.pl[0]===st.sel)}
+function renderAna(){
+  const x=cur();
+  if(!x){$('atrio').innerHTML='';$('out').textContent='';return}
+  $('aname').textContent=x.pl[0];
+  $('awho').textContent=`${T[x.ab].n} ${x.home?'reçoit':'chez'} ${T[x.opp].n} · ${when(x.t)} · ${x.pl[3]} buts, ${x.pl[4]} passes en ${x.pl[2]} matchs`;
+  $('atrio').innerHTML=[['g','But'],['a','Passe'],['p','Point']].map(([k,l])=>`<div><span class="num">${pct(x[k])}</span><small>${l} · cote juste ${(1/x[k]).toFixed(2)}</small></div>`).join('');
+  const o=parseFloat($('odds').value);
+  if(!(o>1)){$('out').innerHTML='Entre la cote proposée pour voir si elle a de la valeur selon le modèle.';return}
+  const p=x[st.am],ev=p*o-1;
+  $('out').innerHTML=`<span class="num ${ev>.05?'v-good':'v-bad'}">${ev>=0?'+':''}${Math.round(ev*100)} %</span>Valeur attendue pour 1 € misé. Le modèle dit ${pct(p)}, la cote dit ${pct(1/o)}. ${ev>.05?'Écart en faveur du pari, selon le modèle.':'Pas de valeur selon le modèle.'}`;
+  
+}
+function renderHist(){
+  const L={g:'But',a:'Passe',p:'Point'},mk=st.hm;
+  const all=pronos.filter(x=>mk==='all'||x.m===mk),done=all.filter(x=>x.res===1||x.res===0),n=done.length;
+  const w=done.filter(x=>x.res===1).length,pm=n?done.reduce((t,x)=>t+x.p,0)/n:0;
+  $('kpis').innerHTML=[[all.length,'pronos du modèle'],[n,'matchs terminés'],[n?pct(w/n):'–','réussite réelle'],[n?pct(pm):'–','réussite annoncée']].map(([v,l])=>`<div><span class="num">${v}</span><small>${l}</small></div>`).join('');
+  const B=[[0,.35,'< 35 %'],[.35,.45,'35-45 %'],[.45,.55,'45-55 %'],[.55,.7,'55-70 %'],[.7,1.01,'> 70 %']];
+  $('cal').innerHTML=B.map(([a,b,l])=>{const s=done.filter(x=>x.p>=a&&x.p<b);if(!s.length)return '';
+    const real=s.filter(x=>x.res===1).length/s.length,pred=s.reduce((t,x)=>t+x.p,0)/s.length;
+    return `<div class="cr"><span>${l}</span><div class="t"><i style="width:${real*100}%"></i><b style="left:${pred*100}%"></b><span>${pct(real)} sur ${s.length}</span></div></div>`}).join('')||'<p class="note">Les premiers résultats arrivent le lendemain des premiers matchs.</p>';
+  const R={1:'✓',0:'✗',absent:'n\'a pas joué'};
+  const list=[...all].sort((a,b)=>b.date.localeCompare(a.date)||b.p-a.p).slice(0,60);
+  $('pl').innerHTML=list.length?list.map(x=>`<li><div><b>${esc(x.player)}</b> · ${L[x.m]} · ${pct(x.p)}<small>${esc(x.team)} vs ${esc(x.opp)} · ${esc(x.date)}</small></div><span class="res r${esc(x.res)}">${x.res==null?'en attente':R[x.res]}</span></li>`).join(''):'<li class="empty">Aucun prono pour l\'instant : le premier passage automatique les ajoutera.</li>';
+}
+
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button,tr[data-id]');if(!b)return;
+  if(b.closest('#days')){st.day=+b.dataset.i;st.game=-1;build();renderDays();renderGames();renderTable();return}
+  if(b.closest('#games')){st.game=+b.dataset.i;renderGames();renderTable();return}
+  if(b.closest('#mkt')){st.m=st.am=b.dataset.m;for(const s of['mkt','amkt'])for(const x of $(s).children)x.setAttribute('aria-pressed',x.dataset.m===st.m);renderTable();renderAna();return}
+  if(b.closest('#amkt')){st.am=b.dataset.m;for(const x of $('amkt').children)x.setAttribute('aria-pressed',x.dataset.m===st.am);renderAna();return}
+  if(b.closest('#hm')){st.hm=b.dataset.m;for(const x of $('hm').children)x.setAttribute('aria-pressed',x.dataset.m===st.hm);renderHist();return}
+  if(b.matches('tr[data-id]')){st.sel=b.dataset.id;renderTable();renderAna();$('ana').scrollIntoView({behavior:'smooth',block:'start'});return}
+});
+$('q').addEventListener('input',e=>{st.q=e.target.value;renderTable()});
+$('nod').addEventListener('change',e=>{st.nod=e.target.checked;renderTable()});
+$('odds').addEventListener('input',renderAna);
+
+(async()=>{
+  try{D=await fetch('data.json',{cache:'no-cache'}).then(r=>r.json())}catch(e){$('match').textContent='Données introuvables.';return}
+  prep();$('stamp').textContent=`Mis à jour le ${D.updated||D.standingsDate} (heure de Paris).`;
+  build();renderDays();renderGames();renderTable();renderAna();
+  try{pronos=await fetch('picks.json',{cache:'no-cache'}).then(r=>r.json())}catch(e){pronos=[]}
+  renderHist();
+})();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

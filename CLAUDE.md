@@ -1,25 +1,31 @@
 # CLAUDE.md — Props NHL
 
-Outil d'analyse des props joueurs NHL (but, passe, point). Site statique publié par GitHub Pages, données rafraîchies par GitHub Actions. Aucun serveur, aucune base de données : tout tient dans des fichiers JSON commités dans le dépôt.
+Site d'analyse NHL en français (matchs en direct, props joueurs but/passe/point). Site statique publié par GitHub Pages, données rafraîchies par GitHub Actions, direct via un relais Cloudflare Worker gratuit. Aucun serveur à nous, aucune base de données : tout tient dans des fichiers JSON commités dans le dépôt.
 
 ## Règles du projet
 - Ne rien casser : le modèle de probabilités, la mise à jour automatique et le suivi des pronos sont prioritaires.
-- Gratuit uniquement : GitHub Pages + GitHub Actions. Pas de nouvelle base de données ni de service payant.
+- Gratuit uniquement : GitHub Pages + GitHub Actions + Cloudflare Workers (plan gratuit). Pas de base de données ni de service payant.
 - Jamais de clé d'API dans le code ni dans `docs/`. La clé de cotes vit dans le secret GitHub `ODDS_API_KEY` et n'est lue que par `scripts/update.py` dans l'Action. Aucun appel à The Odds API depuis le navigateur.
 - Budget The Odds API : 500 crédits/mois. Coût d'un appel `events/{id}/odds` = nombre de marchés × nombre de régions. `/events` est gratuit. Chaque marché ajouté multiplie la conso : vérifier le budget avant.
-- Le modèle existe en DEUX copies qui doivent rester identiques : `modele()` dans `scripts/update.py` et `model()` dans `docs/index.html`. Toute modification doit être faite dans les deux.
+- Le modèle existe en DEUX copies qui doivent rester identiques : `modele()` dans `scripts/update.py` et `model()` dans `docs/props.html`. Toute modification doit être faite dans les deux.
 - Une étape à la fois, commits clairs, tester avant de commiter, attendre l'accord de Milane entre les étapes. Expliquer en français simple (débutant).
 
 ## Structure
 ```
 .github/workflows/update.yml   Action planifiée (toutes les heures, 20 passages/jour) + bouton manuel
 scripts/update.py              Collecte API NHL + cotes, calcule le modèle, note et règle les pronos
-docs/index.html                Page Props (HTML + mise en page + JS) ; couleurs et composants viennent de la charte
+docs/index.html                Accueil « Matchs » : hier / aujourd'hui / demain, direct via le relais, secours = data.json
+docs/props.html                Page Props (HTML + mise en page + JS, copie du modèle model()) ; ex-index.html
+docs/js/config.js              PROXY = adresse du relais Cloudflare (vide = pas installé → données du robot)
+docs/js/api.js                 nhl(chemin) via le relais (8 s max), robot() = data.json, jourNHL(), heureParis()
 docs/charte.html               Page cachée de référence : chaque couleur et composant, dans les deux thèmes
 docs/css/theme.css             SEUL fichier des couleurs (variables) + composants partagés
 docs/js/theme.js               Thème auto/clair/sombre, couleur('--x') pour Chart.js, classeProba()
 docs/js/equipes.js             SEUL fichier des couleurs d'équipes (32) + couleursMatch(), pastilleEquipe()
-docs/js/composants.js          rendreTriable(), graphique() (Chart.js redessiné au changement de thème), bandeau()
+docs/js/composants.js          rendreTriable(), graphique() (Chart.js redessiné au changement de thème), bandeau(), barre de navigation (<nav id="nav" data-page="…">)
+worker/worker.js               Relais Cloudflare : GET seulement, /v1/… de api-web.nhle.com, cache 20 s, CORS limité à milane54.github.io
+worker/GUIDE.md                Déploiement pas à pas depuis le site de Cloudflare
+tests/                         test_update.py (robot hors-ligne), test_worker.mjs (relais), serveur_test.py (faux relais), fixtures/ (réponses réelles de l'API)
 docs/js/vendor/chart.umd.min.js  Chart.js 4.6.3 hébergé dans le dépôt (MIT)
 scripts/verif_charte.py        Vérifie contrastes (≥ 4,5:1) et absence de couleur en dur
 docs/data.json                 Données du jour (généré, ne pas éditer à la main)
@@ -40,8 +46,9 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
 4. L'Action commite `docs/data.json` et `docs/picks.json` (« Données NHL AAAA-MM-JJ ») ; Pages republie `docs/`.
 
 ## Formats
-`data.json` : `{odds, updated, standingsDate, days, teams, cs, pre, res, credits, oddsTry}`
+`data.json` : `{odds, updated, standingsDate, days, veille, teams, cs, pre, res, credits, oddsTry}`
 - `days[].games[]` = `{id, t, a, h, st, sa?, sh?}` : `st` état NHL (FUT/PRE à venir, LIVE/CRIT en cours, OFF/FINAL terminé), `sa`/`sh` score extérieur/domicile
+- `veille` = `{date, games}` : matchs du jour NHL précédent (même format que `days[].games[]`, via `/score/{date}`), pour la page Matchs en mode secours. Les `pre`, `res`, `odds` d'hier sont gardés un jour de plus.
 - `pre[gameId][playerId]` = `[P(but), P(passe), P(point)]` figées avant le début du match (plus recalculées ensuite)
 - `res[gameId]` = `{s: [score ext, score dom], pl: {playerId: [buts, passes]}}` pour les matchs terminés
 - `credits` = `{left, used, at}` lus dans les en-têtes de The Odds API
@@ -63,10 +70,19 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
 ```bash
 python3 scripts/update.py          # exécution locale (réseau vers api-web.nhle.com requis ; sans ODDS_API_KEY, garde les cotes existantes)
 python3 -m py_compile scripts/update.py
+python3 tests/test_update.py         # robot hors-ligne (fausse API NHL et fausse Odds API) sur une copie de docs/
+node tests/test_worker.mjs           # relais Cloudflare (méthodes, adresses, origine, cache)
+python3 tests/serveur_test.py 8766 --direct   # faux relais ; ouvrir http://localhost:8000/index.html?proxy=http://localhost:8766 (--panne pour le mode secours)
 python3 scripts/verif_charte.py      # contrastes + aucune couleur en dur hors theme.css / equipes.js
 python3 -m http.server -d docs 8000   # voir le site en local sur http://localhost:8000
 ```
 Pas de dépendance externe : Python 3.12 standard uniquement.
+
+## Direct (relais Cloudflare)
+- L'API NHL n'envoie pas d'en-tête CORS (testé le 20/12/2026) : le navigateur passe par `worker/worker.js` déployé sur Cloudflare (`PROXY` dans `docs/js/config.js`).
+- API publique mais non officielle et non documentée : toujours prévoir le secours (données du robot + bandeau), jamais de page vide ni d'erreur brute.
+- Rafraîchissement 30 s seulement si un match est en cours, que le relais est configuré et que la page est visible.
+- `?proxy=…` dans l'adresse n'est accepté qu'en local (localhost), pour les tests.
 
 ## Publication
 GitHub Pages, source = branche par défaut, dossier `/docs`. Le bot pousse aussi sur cette branche : faire `git pull --rebase` avant de pousser.

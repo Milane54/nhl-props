@@ -175,7 +175,17 @@ def main():
         return m
 
     days = [{"date": d["date"], "games": [match(g) for g in d["games"]]} for d in sc["gameWeek"] if d["games"]][:2]
-    ids = {str(g["id"]) for d in days for g in d["games"]}
+    ancien = lire("data.json", {})
+
+    # --- matchs d'hier (jour NHL précédent) : affichés par la page Matchs quand le direct est indisponible ---
+    hier = (jour - timedelta(days=1)).isoformat()
+    try:
+        veille = {"date": hier, "games": [match(g) for g in get(f"/score/{hier}").get("games", [])]}
+    except Exception as e:  # l'API coupe : on garde la veille déjà enregistrée si c'est la bonne date
+        print("veille indisponible", e)
+        veille = ancien.get("veille") if (ancien.get("veille") or {}).get("date") == hier else {"date": hier, "games": []}
+    # ids gardés dans data.json : hier, aujourd'hui, demain (probas figées, résultats et cotes d'hier conservés un jour de plus)
+    ids = {str(g["id"]) for d in days + [veille] for g in d["games"]}
 
     cs = {}
     for ab in sorted({g[k] for d in days for g in d["games"] for k in "ah"}):
@@ -187,7 +197,6 @@ def main():
             "go": [[g["firstName"]["default"][0] + ". " + g["lastName"]["default"], g.get("gamesStarted", 0),
                     round(g.get("savePercentage") or 0, 3)] for g in s["goalies"]]}
 
-    ancien = lire("data.json", {})
     jour_games = [dict(g, hn=teams[g["h"]]["n"]) for d in days if d["date"] == jour.isoformat() for g in d["games"]]
     odds = {k: v for k, v in (ancien.get("odds") or {}).items() if k in ids}
     credits = dict(ancien.get("credits") or {})
@@ -216,7 +225,7 @@ def main():
 
     data = {"odds": odds, "updated": datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d %H:%M"),
             "standingsDate": st["standings"][0].get("date", jour.isoformat()),
-            "days": days, "teams": teams, "cs": cs, "pre": pre, "credits": credits, "oddsTry": essais,
+            "days": days, "veille": veille, "teams": teams, "cs": cs, "pre": pre, "credits": credits, "oddsTry": essais,
             "res": {k: v for k, v in (ancien.get("res") or {}).items() if k in ids}}
     ecrire("data.json", data)  # écrit une première fois : si la suite plante, les données du jour sont quand même là
 
@@ -266,7 +275,7 @@ def main():
 
     # Feuilles de match à lire : matchs avec des pronos en attente + matchs terminés affichés sur le site
     a_lire = {x["game"] for x in picks if x["res"] is None}
-    a_lire |= {g["id"] for d in days for g in d["games"] if g["st"] in TERMINE and str(g["id"]) not in data["res"]}
+    a_lire |= {g["id"] for d in days + [veille] for g in d["games"] if g["st"] in TERMINE and str(g["id"]) not in data["res"]}
     regles = 0
     for gid in sorted(a_lire):
         try:

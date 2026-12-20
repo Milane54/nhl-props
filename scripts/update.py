@@ -58,9 +58,8 @@ def cotes(games, anciennes, credits):
     out = dict(anciennes)
     for g in games:
         gid = str(g["id"])
-        essais = out.get("_essais", {})
-        if out.get(gid) or essais.get(gid, 0) >= 4:
-            continue  # déjà récupérées (ou 4 essais sans cotes) : on économise les crédits
+        if out.get(gid):
+            continue  # déjà récupérées : on économise les crédits
         ev = next((e for e in events if abs(datetime.fromisoformat(e["commence_time"].replace("Z", "+00:00")).timestamp()
                    - datetime.fromisoformat(g["t"].replace("Z", "+00:00")).timestamp()) < 3 * 3600
                    and g["hn"].split()[-1].lower() in e["home_team"].lower()), None)
@@ -83,8 +82,6 @@ def cotes(games, anciennes, credits):
                     joueur = o.get("description") or o.get("name")
                     if joueur and o.get("price", 0) > 1:
                         prix.setdefault(cle(joueur), []).append(o["price"])
-        essais[gid] = essais.get(gid, 0) + 1
-        out["_essais"] = essais
         if prix:  # [meilleure cote, probabilité implicite moyenne, nb de bookmakers]
             out[gid] = {k: [max(v), round(sum(1 / x for x in v) / len(v), 4), len(v)] for k, v in prix.items()}
     return out
@@ -173,10 +170,9 @@ def main():
 
     ancien = lire("data.json", {})
     jour_games = [dict(g, hn=teams[g["h"]]["n"]) for d in days if d["date"] == jour.isoformat() for g in d["games"]]
-    ids = {str(g["id"]) for d in days for g in d["games"]}
     odds = {k: v for k, v in (ancien.get("odds") or {}).items() if k in ids}
-    odds["_essais"] = {k: v for k, v in (ancien.get("odds") or {}).get("_essais", {}).items() if k in ids}
-    odds = cotes(jour_games, odds)
+    credits = dict(ancien.get("credits") or {})
+    odds = cotes(jour_games, odds, credits)
 
     # --- probabilités « avant-match » figées ---
     # Tant qu'un match n'a pas commencé, on (re)calcule et on garde les probas de chaque joueur.
@@ -212,8 +208,9 @@ def main():
         if d["date"] != jour.isoformat():
             continue
         for g in d["games"]:
-            if datetime.fromisoformat(g["t"].replace("Z", "+00:00")) <= datetime.now(ZoneInfo("UTC")):
-                continue  # match déjà commencé : pas de prono (sinon le bilan serait faussé)
+            if not pas_commence(g, maintenant):
+                ignores += 1
+                continue
             for ab, opp, home in ((g["a"], g["h"], 0), (g["h"], g["a"], 1)):
                 for p in cs[ab]["sk"]:
                     if p[7] < 600:  # moins de 10 min de glace : ignoré
@@ -229,12 +226,6 @@ def main():
                             deja.add(pid); ajoutes += 1
 
     # --- règlement des pronos des matchs terminés ---
-    # pronos notés après le début du match lors du tout premier passage : exclus du bilan
-    debut = {str(g["id"]): g["t"] for d in days for g in d["games"]}
-    for x in picks:
-        if x["date"] == "2026-12-20" and x["game"] == 2026020577 and x["res"] in (0, 1):
-            x["res"] = "tardif"
-
     # complète la cote des pronos du jour notés avant la sortie des cotes
     for x in picks:
         if x["m"] == "g" and x.get("odds") is None and x["res"] is None:

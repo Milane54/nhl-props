@@ -1,0 +1,286 @@
+/* =====================================================================
+   Charte graphique « patinoire » — fichier UNIQUE des couleurs du site.
+   Aucune couleur ne doit être écrite ailleurs (HTML, JS, Chart.js) :
+   on utilise ces variables, et le JS les lit avec couleur() (js/theme.js).
+   Seule exception : les couleurs d'équipes, dans js/equipes.js.
+
+   Thème : suit le téléphone par défaut (color-scheme: light dark).
+   Classe sur <html> pour forcer : .theme-clair ou .theme-sombre.
+   light-dark(valeur claire, valeur sombre) choisit selon le thème.
+   ===================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* --- Couleurs de base --- */
+  --bg:     light-dark(#eef5f8, #08141d);  /* fond de page : bleu glace / bleu nuit */
+  --card:   light-dark(#ffffff, #0f2230);  /* cartes, tableaux */
+  --card-2: light-dark(#f4f9fb, #132a3a);  /* ligne alternée, survol */
+  --ink:    light-dark(#0a1b27, #e8f1f5);  /* texte principal */
+  --mute:   light-dark(#4f6573, #93a9b6);  /* texte secondaire, légendes */
+  --line:   light-dark(#d3e1e8, #1d3546);  /* bordures, séparateurs */
+  --blue:   light-dark(#1f56c4, #5b8cff);  /* liens, boutons, onglet actif (ligne bleue) */
+  --red:    light-dark(#d62839, #ff5a67);  /* buts, marque (ligne de but) */
+  --on-accent: light-dark(#ffffff, #08141d); /* texte posé sur un fond --blue, --red, --good… */
+
+  /* --- Couleurs de sens (jamais décoratives) --- */
+  --live:    light-dark(#d62839, #ff5a67); /* match en cours */
+  --good:    light-dark(#0b7a4b, #3ed497); /* réussi, valeur positive, victoire */
+  --bad:     light-dark(#c2410c, #fb923c); /* raté, ROI < 0, défaite (orange, pas rouge) */
+  --warn:    light-dark(#b45309, #f5a524); /* avertissement */
+  --neutral: light-dark(#5a6b77, #7d93a1); /* en attente, absent, à venir */
+  --model:   light-dark(#6d28d9, #a78bfa); /* tout ce qui vient du modèle */
+  --market:  light-dark(#1f56c4, #5b8cff); /* tout ce qui vient des bookmakers */
+
+  /* Ombre très légère en clair, aucune en sombre */
+  --ombre: 0 1px 3px light-dark(rgb(10 27 39 / .08), transparent);
+
+  /* --- Typographie --- */
+  --f-titre: "Barlow Condensed", Inter, system-ui, sans-serif;
+  --f-texte: Inter, system-ui, sans-serif;
+
+  /* --- Espacements (grille de 4 px) et rayons --- */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --s8: 32px;
+  --r-carte: 12px; --r-bouton: 8px; --r-pastille: 999px;
+  --toucher: 44px;           /* zone tactile minimale */
+  --duree: 180ms;            /* animations courtes */
+}
+:root.theme-clair  { color-scheme: light; }
+:root.theme-sombre { color-scheme: dark; }
+
+/* Navigateurs trop anciens pour light-dark() (Safari < 17.5, Chrome < 123) :
+   mêmes couleurs, écrites séparément pour le clair et le sombre. */
+@supports not (color: light-dark(#000, #fff)) {
+  :root {
+    --bg:#eef5f8; --card:#ffffff; --card-2:#f4f9fb; --ink:#0a1b27; --mute:#4f6573; --line:#d3e1e8;
+    --blue:#1f56c4; --red:#d62839; --on-accent:#ffffff; --live:#d62839; --good:#0b7a4b; --bad:#c2410c;
+    --warn:#b45309; --neutral:#5a6b77; --model:#6d28d9; --market:#1f56c4; --ombre:0 1px 3px rgb(10 27 39 / .08);
+  }
+  @media (prefers-color-scheme: dark) { :root:not(.theme-clair) {
+    --bg:#08141d; --card:#0f2230; --card-2:#132a3a; --ink:#e8f1f5; --mute:#93a9b6; --line:#1d3546;
+    --blue:#5b8cff; --red:#ff5a67; --on-accent:#08141d; --live:#ff5a67; --good:#3ed497; --bad:#fb923c;
+    --warn:#f5a524; --neutral:#7d93a1; --model:#a78bfa; --market:#5b8cff; --ombre:none;
+  } }
+  :root.theme-sombre {
+    --bg:#08141d; --card:#0f2230; --card-2:#132a3a; --ink:#e8f1f5; --mute:#93a9b6; --line:#1d3546;
+    --blue:#5b8cff; --red:#ff5a67; --on-accent:#08141d; --live:#ff5a67; --good:#3ed497; --bad:#fb923c;
+    --warn:#f5a524; --neutral:#7d93a1; --model:#a78bfa; --market:#5b8cff; --ombre:none;
+  }
+}
+
+/* Zone « inversée » (bandeau de titre, panneau d'analyse) : thème opposé à la page.
+   Les variables light-dark() s'y résolvent automatiquement à l'envers. */
+.inverse { color-scheme: dark; background: var(--bg); color: var(--ink); }
+:root.theme-sombre .inverse { color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not(.theme-clair) .inverse { color-scheme: light; } }
+:root.theme-clair .inverse { color-scheme: dark; }
+
+/* =====================================================================
+   Base
+   ===================================================================== */
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.55 var(--f-texte); overflow-x: clip;
+}
+h1, h2, h3, .num { font-family: var(--f-titre); font-weight: 700; line-height: 1.05; margin: 0; }
+.num, td, .kpi, .score { font-variant-numeric: tabular-nums; }
+a { color: var(--blue); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 var(--s4); }
+.mute { color: var(--mute); }
+.note { font-size: 14px; color: var(--mute); margin: var(--s2) 0 0; }
+.scroll { overflow-x: auto; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* =====================================================================
+   Composants
+   ===================================================================== */
+
+/* --- Carte --- */
+.carte {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-carte);
+  box-shadow: var(--ombre); padding: var(--s3) var(--s4);
+}
+
+/* --- Bouton --- */
+.bouton {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+  min-height: var(--toucher); padding: 0 var(--s4); border-radius: var(--r-bouton);
+  border: 1px solid var(--blue); background: var(--blue); color: var(--on-accent); font-weight: 600;
+  transition: filter var(--duree);
+}
+.bouton:hover { filter: brightness(1.08); }
+.bouton.discret { background: transparent; color: var(--blue); }
+.bouton[disabled] { opacity: .45; cursor: default; }
+
+/* --- Pastille d'état : à venir / en direct / terminé --- */
+.etat {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px;
+  border-radius: var(--r-pastille); font-size: 13px; font-weight: 600; line-height: 1.5;
+  border: 1px solid currentColor;
+}
+.etat.a-venir { color: var(--neutral); }
+.etat.termine { color: var(--mute); border-color: var(--line); }
+.etat.direct  { color: var(--live); }
+.etat.direct::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--live);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* --- Badges : texte ou icône toujours présents en plus de la couleur --- */
+.badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px;
+  border-radius: var(--r-pastille); font-size: 13px; font-weight: 600; line-height: 1.6; white-space: nowrap;
+  color: var(--c, var(--neutral)); background: color-mix(in srgb, var(--c, var(--neutral)) 14%, transparent);
+}
+.badge.valeur  { --c: var(--good); }
+.badge.reussi  { --c: var(--good); }
+.badge.rate    { --c: var(--bad); }
+.badge.attente { --c: var(--neutral); }
+.badge.absent  { --c: var(--neutral); }
+.badge.alerte  { --c: var(--warn); }
+.badge.modele  { --c: var(--model); }
+.badge.marche  { --c: var(--market); }
+
+/* Valeurs signées (ROI, écart…) */
+.positif { color: var(--good); }
+.negatif { color: var(--bad); }
+
+/* --- Case de proba : même échelle pour but, passe et point ---
+   < 15 % neutre · 15-30 % bleu · 30-50 % modèle · ≥ 50 % vert. Fond léger, chiffre en --ink.
+   La classe (p0 à p3) est choisie par classeProba() dans js/theme.js. */
+.proba {
+  --c: var(--neutral);
+  display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--s2);
+  min-width: 4.2em; padding: 2px var(--s2); border-radius: 6px;
+  background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--ink); font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.proba.p1 { --c: var(--blue); }
+.proba.p2 { --c: var(--model); }
+.proba.p3 { --c: var(--good); }
+/* Barre de proba (longueur relative), même échelle de couleur */
+.barre-proba { display: block; height: 6px; border-radius: 3px; background: var(--c, var(--neutral)); }
+.barre-proba.p1 { --c: var(--blue); } .barre-proba.p2 { --c: var(--model); } .barre-proba.p3 { --c: var(--good); }
+
+/* --- Pastille et liseré d'équipe (couleur fournie par js/equipes.js dans --eq) --- */
+.pastille-eq {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none;
+  background: var(--eq, var(--neutral)); box-shadow: 0 0 0 1px var(--line);
+}
+
+/* --- Carte de match --- */
+.carte-match {
+  display: grid; gap: 6px; text-align: left; background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--r-carte); box-shadow: var(--ombre);
+  padding: var(--s3) var(--s4) var(--s3) calc(var(--s4) - 3px); min-width: 176px;
+  border-left: 3px solid var(--eq-a, var(--line));
+  position: relative; transition: border-color var(--duree);
+}
+.carte-match::after { /* liseré de l'équipe à domicile, à droite */
+  content: ""; position: absolute; top: 10px; bottom: 10px; right: -1px; width: 3px;
+  border-radius: 3px 0 0 3px; background: var(--eq-h, transparent);
+}
+.carte-match .eq { display: flex; align-items: center; gap: var(--s2); font-family: var(--f-titre); font-weight: 700; font-size: 22px; line-height: 1.1; }
+.carte-match .eq .score { margin-left: auto; }
+.carte-match .eq .score.but { color: var(--red); }
+.carte-match .info { color: var(--mute); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.carte-match[aria-pressed=true] { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+
+/* --- Onglets / boutons segmentés (aria-selected ou aria-pressed) --- */
+.onglets {
+  display: inline-flex; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--r-bouton); padding: 3px; gap: 3px;
+}
+.onglets button {
+  border: 0; background: none; border-radius: 6px; padding: 0 var(--s4); min-height: calc(var(--toucher) - 8px);
+  font-weight: 600; color: var(--mute); transition: background var(--duree), color var(--duree);
+}
+.onglets button:hover { color: var(--ink); }
+.onglets button[aria-selected=true], .onglets button[aria-pressed=true] { background: var(--blue); color: var(--on-accent); }
+
+/* Pastilles de choix (jours…) */
+.puces { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.puces button {
+  min-height: var(--toucher); padding: 0 var(--s4); border-radius: var(--r-pastille);
+  border: 1px solid var(--line); background: var(--card); font-weight: 600;
+}
+.puces button[aria-pressed=true] { background: var(--blue); border-color: var(--blue); color: var(--on-accent); }
+
+/* --- Tableau (triable) --- */
+.tableau { width: 100%; border-collapse: collapse; background: var(--card); border-radius: var(--r-carte); overflow: hidden; font-size: 14px; }
+.tableau th { font-size: 13px; color: var(--mute); font-weight: 600; text-align: right; padding: 10px 12px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+.tableau td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+.tableau th:first-child, .tableau td:first-child { text-align: left; }
+.tableau tbody tr:nth-child(even) { background: var(--card-2); }
+.tableau tbody tr:hover, .tableau tbody tr.sel { background: color-mix(in srgb, var(--blue) 10%, var(--card)); }
+.tableau td small { color: var(--mute); display: block; font-size: 12px; }
+.tableau th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; min-height: 24px; }
+.tableau th button:focus-visible { outline: 3px solid var(--blue); }
+.tableau th[aria-sort] button { color: var(--ink); }
+.tableau th[aria-sort=descending] button::after { content: "▼"; font-size: 10px; }
+.tableau th[aria-sort=ascending]  button::after { content: "▲"; font-size: 10px; }
+
+/* --- Bandeau d'info, d'avertissement ou d'erreur --- */
+.bandeau {
+  --c: var(--blue);
+  display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s4);
+  border-radius: var(--r-carte); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--line));
+  background: color-mix(in srgb, var(--c) 8%, var(--card)); font-size: 15px;
+}
+.bandeau::before { content: "ℹ"; font-weight: 700; color: var(--c); }
+.bandeau.alerte { --c: var(--warn); }  .bandeau.alerte::before { content: "⚠"; }
+.bandeau.erreur { --c: var(--bad); }   .bandeau.erreur::before { content: "✗"; }
+
+/* --- Squelette de chargement --- */
+.squelette {
+  display: block; height: 1em; border-radius: 6px;
+  background: linear-gradient(90deg, var(--card-2) 25%, var(--line) 50%, var(--card-2) 75%) 0 0 / 300% 100%;
+  animation: brille 1.4s linear infinite;
+}
+@keyframes brille { to { background-position: -150% 0; } }
+
+/* --- Chiffres clés --- */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--s3); }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-carte); box-shadow: var(--ombre); padding: var(--s3); }
+.kpi .num { font-size: 34px; display: block; }
+.kpi small { color: var(--mute); font-size: 13px; }
+
+/* --- Bouton de thème --- */
+.bouton-theme {
+  min-height: var(--toucher); padding: 0 var(--s3); border-radius: var(--r-bouton);
+  border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; font-weight: 600;
+}
+
+/* --- Navigation principale : en bas sur mobile, en haut sur ordinateur --- */
+.nav-principale { background: var(--card); border-top: 1px solid var(--line); }
+.nav-principale ul { list-style: none; margin: 0 auto; padding: 0; display: flex; max-width: 1240px; }
+.nav-principale a {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 56px; color: var(--mute); text-decoration: none; font-size: 12px; font-weight: 600;
+}
+.nav-principale li { flex: 1; display: flex; }
+.nav-principale a .ic { font-size: 20px; line-height: 1; }
+.nav-principale a[aria-current=page] { color: var(--blue); box-shadow: inset 0 3px 0 var(--blue); }
+@media (max-width: 799px) {
+  .nav-principale.fixe { position: fixed; inset: auto 0 0 0; z-index: 10; padding-bottom: env(safe-area-inset-bottom); }
+  body:has(.nav-principale.fixe) { padding-bottom: 72px; }
+}
+@media (min-width: 800px) {
+  .nav-principale { border-top: 0; border-bottom: 1px solid var(--line); }
+  .nav-principale a { flex-direction: row; font-size: 15px; min-height: 52px; gap: var(--s2); }
+  .nav-principale a[aria-current=page] { box-shadow: inset 0 -3px 0 var(--blue); }
+}
+
+/* --- Pied de page : avertissement jeu responsable --- */
+.pied { border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; text-align: center; padding: var(--s4); }
+
+/* Zones forcées dans un thème (page charte.html : les deux thèmes côte à côte) */
+.force-clair  { color-scheme: light; background: var(--bg); color: var(--ink); }
+.force-sombre { color-scheme: dark;  background: var(--bg); color: var(--ink); }

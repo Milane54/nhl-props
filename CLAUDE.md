@@ -41,19 +41,21 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
    - `/schedule/{date}` → `days` (jour NHL courant + suivant, date de New York)
    - `/club-stats/{équipe}/now` → `cs` (patineurs ≥ 5 matchs, gardiens)
    - `/gamecenter/{id}/boxscore` → règlement des pronos terminés
+   - `/club-schedule-season/{équipe}/now` + boxscore du match précédent → `der` (filtre des absents, 1 fois par jour)
 3. Cotes : The Odds API, marché `player_goal_scorer_anytime`, région `us`, 1 appel par match du jour, une seule fois par match (cache dans `data.json` → `odds`).
    Garde-fous (constantes en tête de `cotes()`) : seulement les matchs pas commencés qui débutent dans moins de 6 h (`FENETRE_COTES`), au plus 2 appels payants par match si les cotes ne sont pas encore publiées (`ESSAIS_MAX`, compteur `oddsTry`), aucun appel sous 15 crédits restants (`RESERVE_CREDITS`). `/events` n'est appelé que s'il reste un match à chercher.
    Conso estimée : ≈ 220 crédits/mois (≈ 7 matchs/jour × 1), pire cas ≈ 460 (2 essais pour chaque match). Clé de correspondance des noms : `cle()` (« C. McDavid » → « c mcdavid »).
 4. L'Action commite `docs/data.json` et `docs/picks.json` (« Données NHL AAAA-MM-JJ ») ; Pages republie `docs/`.
 
 ## Formats
-`data.json` : `{odds, updated, standingsDate, days, veille, teams, cs, pre, res, credits, oddsTry}`
+`data.json` : `{odds, updated, standingsDate, days, veille, teams, cs, pre, res, credits, oddsTry, der}`
 - `days[].games[]` = `{id, t, a, h, st, sa?, sh?}` : `st` état NHL (FUT/PRE à venir, LIVE/CRIT en cours, OFF/FINAL terminé), `sa`/`sh` score extérieur/domicile
 - `veille` = `{date, games}` : matchs du jour NHL précédent (même format que `days[].games[]`, via `/score/{date}`), pour la page Matchs en mode secours. Les `pre`, `res`, `odds` d'hier sont gardés un jour de plus.
 - `pre[gameId][playerId]` = `[P(but), P(passe), P(point)]` figées avant le début du match (plus recalculées ensuite)
 - `res[gameId]` = `{s: [score ext, score dom], pl: {playerId: [buts, passes]}}` pour les matchs terminés
 - `credits` = `{left, used, at}` lus dans les en-têtes de The Odds API
 - `oddsTry[gameId]` = nombre d'appels payants déjà faits pour ce match (max 2)
+- `der[EQ]` = `{jour, id, date, pl}` : dernier match terminé de l'équipe avant aujourd'hui et joueurs alignés (`pl`, playerIds), pour les équipes qui jouent aujourd'hui. Calculé une fois par jour (`/club-schedule-season/{EQ}/now` + boxscore, gratuits), relu ensuite.
 - `cs[EQ].sk` = `[nom, poste, matchs, buts, passes, points, tirs, temps_glace_s, buts_PP, playerId]`
 - `cs[EQ].go` = `[nom, titularisations, %arrêts]`
 - `odds[gameId][cle_nom]` = `[meilleure_cote, proba_implicite_moyenne, nb_bookmakers]`
@@ -66,6 +68,7 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
 - `odds` = meilleure cote US (un seul bookmaker) ; `mkt` = proba implicite moyenne US (cote moyenne = 1/mkt). But uniquement.
 - `res` : `null` en attente, `1` réussi, `0` raté, `"absent"` n'a pas joué (exclu du bilan)
 - Seuils d'enregistrement : `SEUILS` dans `update.py` (but 30 %, passe 35 %, point 55 %), joueurs ≥ 10 min de glace.
+- Filtre des absents (Lot 2c) : pas de nouveau prono pour un joueur absent de la feuille du dernier match de son équipe (`der`). Les probas `pre` restent calculées et affichées. Panne de l'API → pas de filtre. Un prono déjà enregistré n'est jamais retiré. Le 20/12/2026, 15 pronos sur 144 réglés étaient « absent ».
 
 ## Commandes
 ```bash

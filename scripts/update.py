@@ -156,6 +156,34 @@ def pas_commence(g, maintenant):
     return g.get("st", "FUT") in A_VENIR and debut(g) > maintenant
 
 
+def derniers_matchs(equipes, jour, vieux):
+    """Pour chaque équipe : joueurs alignés lors de son dernier match terminé AVANT aujourd'hui (feuille de match NHL).
+    Sert à ne pas noter de prono sur un joueur absent ce jour-là (blessé ou écarté, souvent encore absent).
+    Relu tel quel dans data.json (der) le reste de la journée : 2 appels gratuits par équipe et par jour.
+    Si l'API ne répond pas, l'équipe n'est pas filtrée (on ne bloque jamais les pronos sur une panne)."""
+    der = {}
+    for ab in equipes:
+        v = vieux.get(ab)
+        if v and v.get("jour") == jour:
+            der[ab] = v
+            continue
+        try:
+            cal = get(f"/club-schedule-season/{ab}/now").get("games", [])
+            prec = sorted((g for g in cal if g.get("gameType") in (2, 3) and g.get("gameState") in TERMINE and g.get("gameDate", "9") < jour),
+                          key=lambda g: g["startTimeUTC"])
+            if not prec:
+                continue
+            g = prec[-1]
+            b = get(f"/gamecenter/{g['id']}/boxscore")
+            s = b["playerByGameStats"]["awayTeam" if b["awayTeam"]["abbrev"] == ab else "homeTeam"]
+            pl = sorted(x["playerId"] for k in ("forwards", "defense", "goalies") for x in s.get(k, []))
+            if len(pl) >= 15:  # feuille complète seulement (18 patineurs + 2 gardiens en temps normal)
+                der[ab] = {"jour": jour, "id": g["id"], "date": g["gameDate"], "pl": pl}
+        except Exception as e:
+            print("dernier match indisponible", ab, e)
+    return der
+
+
 def main():
     maintenant = datetime.now(ZoneInfo("UTC"))
     jour = datetime.now(ZoneInfo("America/New_York")).date()
@@ -197,6 +225,10 @@ def main():
             "go": [[g["firstName"]["default"][0] + ". " + g["lastName"]["default"], g.get("gamesStarted", 0),
                     round(g.get("savePercentage") or 0, 3)] for g in s["goalies"]]}
 
+    # joueurs alignés au dernier match de chaque équipe du jour (filtre des pronos, voir derniers_matchs)
+    der = derniers_matchs(sorted({g[k] for d in days if d["date"] == jour.isoformat() for g in d["games"] for k in "ah"}),
+                          jour.isoformat(), ancien.get("der") or {})
+
     jour_games = [dict(g, hn=teams[g["h"]]["n"]) for d in days if d["date"] == jour.isoformat() for g in d["games"]]
     odds = {k: v for k, v in (ancien.get("odds") or {}).items() if k in ids}
     credits = dict(ancien.get("credits") or {})
@@ -225,14 +257,14 @@ def main():
 
     data = {"odds": odds, "updated": datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d %H:%M"),
             "standingsDate": st["standings"][0].get("date", jour.isoformat()),
-            "days": days, "veille": veille, "teams": teams, "cs": cs, "pre": pre, "credits": credits, "oddsTry": essais,
+            "days": days, "veille": veille, "teams": teams, "cs": cs, "pre": pre, "credits": credits, "oddsTry": essais, "der": der,
             "res": {k: v for k, v in (ancien.get("res") or {}).items() if k in ids}}
     ecrire("data.json", data)  # écrit une première fois : si la suite plante, les données du jour sont quand même là
 
     # --- pronos du modèle pour aujourd'hui : UNIQUEMENT les matchs pas encore commencés ---
     picks = lire("picks.json", [])
     deja = {x["id"] for x in picks}
-    ajoutes = ignores = 0
+    ajoutes = ignores = evites = 0
     for d in days:
         if d["date"] != jour.isoformat():
             continue
@@ -245,6 +277,10 @@ def main():
                     if p[7] < 600:  # moins de 10 min de glace : ignoré
                         continue
                     pr = modele(p, opp, home, teams, av, lg)
+                    # absent du dernier match de son équipe : pas de prono (les probas restent affichées sur le site)
+                    if ab in der and p[9] not in der[ab]["pl"]:
+                        evites += any(pr[m] >= seuil and f'{g["id"]}-{p[9]}-{m}' not in deja for m, seuil in SEUILS.items())
+                        continue
                     for m, seuil in SEUILS.items():
                         pid = f'{g["id"]}-{p[9]}-{m}'
                         if pr[m] >= seuil and pid not in deja:
@@ -304,7 +340,7 @@ def main():
 
     ecrire("data.json", data)
     ecrire("picks.json", picks)
-    print(f"jour {jour} · {sum(len(d['games']) for d in days)} matchs · {ajoutes} pronos ajoutés · "
+    print(f"jour {jour} · {sum(len(d['games']) for d in days)} matchs · {ajoutes} pronos ajoutés · {evites} joueurs écartés (absents du dernier match) · "
           f"{ignores} matchs déjà commencés ignorés · {tardifs} marqués late · {regles} réglés · crédits restants {credits.get('left', '?')}")
 
 

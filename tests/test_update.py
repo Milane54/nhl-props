@@ -107,3 +107,34 @@ d, p = run(); re_ = [x for x in p if x["game"] == 2026020578]
 print("pronos DET recréés", len(re_), "sur", n0, "ts", re_[0]["ts"] if re_ else None, "late", any(x.get("late") for x in re_))
 assert len(re_) == n0 and all(x["ts"] == "2026-12-20T19:30:00Z" and not x.get("late") for x in re_)
 print("OK création")
+
+# 5. Filtre des absents : le joueur DET qui a le plus de pronos manque à la feuille du dernier match de DET → aucun prono pour lui,
+#    les autres sont notés normalement ; les autres équipes (calendrier introuvable) ne sont pas filtrées.
+cible = max({x["pid"] for x in re_ if x["team"] == "DET"}, key=lambda q: sum(x["pid"] == q for x in re_))
+n_cible = sum(x["pid"] == cible for x in re_)
+fg = U.get
+def get_der(path):
+    if path == "/club-schedule-season/DET/now":
+        return {"games": [{"id": 1, "gameType": 2, "gameState": "OFF", "gameDate": "2026-12-18", "startTimeUTC": "2026-12-18T23:00:00Z"},
+                          {"id": 2, "gameType": 2, "gameState": "FUT", "gameDate": "2026-12-20", "startTimeUTC": "2026-12-20T22:00:00Z"}]}
+    if path == "/gamecenter/1/boxscore":
+        joueurs = [{"playerId": q[9]} for q in D0["cs"]["DET"]["sk"] if q[9] != cible]
+        return {"awayTeam": {"abbrev": "DET"}, "homeTeam": {"abbrev": "XXX"}, "playerByGameStats": {"awayTeam": {"forwards": joueurs, "defense": [], "goalies": []}}}
+    return fg(path)
+U.get = get_der
+setup([]); pk = json.load(open(W + "/picks.json"))
+json.dump([x for x in pk if x["game"] != 2026020578], open(W + "/picks.json", "w"))
+d, p = run(); re2 = [x for x in p if x["game"] == 2026020578]
+print("filtre absents : pronos DET", len(re2), "au lieu de", len(re_), "· joueur absent", cible, "der", {k: (v["id"], len(v["pl"])) for k, v in d["der"].items()})
+assert len(re2) == len(re_) - n_cible and not any(x["pid"] == cible for x in re2)
+assert list(d["der"]) == ["DET"] and d["der"]["DET"]["jour"] == "2026-12-20"
+# relu depuis data.json le même jour : plus aucun appel au calendrier
+appels = []
+U.get = lambda path: (appels.append(path), get_der(path))[1]
+shutil.copy(W + "/data.json", W + "/d.json"); d, p = run()
+assert "/club-schedule-season/DET/now" not in appels and "/gamecenter/1/boxscore" not in appels, appels
+# les pronos déjà enregistrés ne sont jamais retirés : on remet ceux du joueur et on relance
+U.get = get_der
+setup([]); d, p = run(); assert sum(x["pid"] == cible and x["game"] == 2026020578 for x in p) == n_cible
+U.get = fg
+print("OK absents")

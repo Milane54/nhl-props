@@ -1,0 +1,68 @@
+name: Fixtures 2c (temporaire)
+on:
+  push:
+    branches: [claude/nifty-pasteur-r3skjx]
+    paths: [.github/workflows/fixtures-2c.yml]
+permissions:
+  contents: write
+jobs:
+  f:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: claude/nifty-pasteur-r3skjx }
+      - name: Lire l'API NHL
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, time
+          B = "https://api-web.nhle.com/v1"
+          def get(p):
+              for i in range(3):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(B + p, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r: return json.load(r)
+                  except Exception as e: err = e; time.sleep(2)
+              print("ECHEC", p, err); return None
+          def save(p, d):
+              f = "tests/fixtures/c2/v1" + p + ".json"; os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(d, open(f, "w"), ensure_ascii=False)
+          rap = []
+          today = get("/score/2026-12-21"); save("/score/2026-12-21", today)
+          futurs = today["games"][:2]
+          for g in futurs:
+              for k in ["landing", "right-rail", "boxscore", "play-by-play"]:
+                  d = get(f"/gamecenter/{g['id']}/{k}")
+                  if d is not None: save(f"/gamecenter/{g['id']}/{k}", d)
+              rr = get(f"/gamecenter/{g['id']}/right-rail") or {}
+              rap.append(f"FUT {g['id']} {g['awayTeam']['abbrev']}-{g['homeTeam']['abbrev']} état {g['gameState']} début {g['startTimeUTC']} gameInfo={json.dumps(rr.get('gameInfo'), ensure_ascii=False)[:400]}")
+              bx = get(f"/gamecenter/{g['id']}/boxscore") or {}
+              rap.append(f"  boxscore clés {list(bx.keys())} joueurs={'playerByGameStats' in bx}")
+              ld = get(f"/gamecenter/{g['id']}/landing") or {}
+              rap.append(f"  landing clés {list(ld.keys())} matchup={list((ld.get('matchup') or {}).keys())}")
+          # dernier match de chaque équipe de ce soir + un match en prolongation et un aux tirs au but
+          vus, ot, so = {}, None, None
+          for jour in ["2026-12-20", "2026-12-19", "2026-12-18", "2026-12-17", "2026-12-16", "2026-12-15"]:
+              s = get(f"/score/{jour}") or {"games": []}
+              for g in s["games"]:
+                  t = (g.get("gameOutcome") or {}).get("lastPeriodType")
+                  if t == "OT" and not ot: ot = g["id"]
+                  if t == "SO" and not so: so = g["id"]
+                  for side in ["awayTeam", "homeTeam"]:
+                      vus.setdefault(g[side]["abbrev"], g["id"])
+          for g in futurs:
+              for side in ["awayTeam", "homeTeam"]:
+                  ab = g[side]["abbrev"]; gid = vus.get(ab)
+                  if gid: save(f"/gamecenter/{gid}/boxscore", get(f"/gamecenter/{gid}/boxscore")); rap.append(f"dernier match {ab} = {gid}")
+              ab = g["awayTeam"]["abbrev"]
+              d = get(f"/roster/{ab}/current"); 
+              if d: save(f"/roster/{ab}/current", d); rap.append(f"roster {ab} clés {list(d.keys())}")
+          for gid, nom in [(ot, "OT"), (so, "SO")]:
+              if not gid: rap.append(f"pas de match {nom}"); continue
+              for k in ["landing", "right-rail", "boxscore", "play-by-play"]:
+                  save(f"/gamecenter/{gid}/{k}", get(f"/gamecenter/{gid}/{k}"))
+              rap.append(f"{nom} = {gid}")
+          open("tests/fixtures/c2/RAPPORT.txt", "w").write("\n".join(rap) + "\n"); print("\n".join(rap))
+          PY
+      - name: Enregistrer
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add tests/fixtures/c2 && git commit -m "Fixtures API NHL (Lot 2c)" && for i in 1 2 3; do git pull --rebase origin claude/nifty-pasteur-r3skjx && git push origin HEAD:claude/nifty-pasteur-r3skjx && exit 0; sleep 5; done; exit 1

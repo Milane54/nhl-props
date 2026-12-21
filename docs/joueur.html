@@ -192,13 +192,16 @@ function sectionPronos(P) {
     `<p class="note">Pronos enregistrés automatiquement par le robot avant le match (seuils : but 30 %, passe 35 %, point 55 %). « Absent » et « noté en retard » ne comptent pas.</p></section>`;
 }
 
+// Mouvements d'effectif détectés pour ce joueur : section affichée seulement s'il y en a
+const mouvementsJoueur = T => { const l = (T?.mouvements || []).filter(m => String(m.pid) === ID); return l.length ? sectionMouvements(T, l, null) : ''; };
+
 /* ---------------------------------------------------------------- assemblage */
 let donnees = null;
 function rendre() {
-  const { J, D, P } = donnees;
+  const { J, D, P, TR } = donnees;
   fond = couleur('--card');
   rendreTete(J);
-  $('contenu').innerHTML = sectionProbas(D, J) + sectionSaison(J) + sectionDerniers(J) + sectionPronos(P) + sectionCarriere(J);
+  $('contenu').innerHTML = sectionProbas(D, J) + sectionSaison(J) + sectionDerniers(J) + sectionPronos(P) + mouvementsJoueur(TR) + sectionCarriere(J);
   graphe(J);
 }
 function depuisAPI(L, G) {
@@ -221,7 +224,7 @@ function depuisRobot(D, P) {
 }
 async function charger() {
   if (!/^\d{7}$/.test(ID)) { $('id').innerHTML = '<h1>Joueur introuvable</h1>'; $('etat').innerHTML = bandeau('erreur', 'Adresse incomplète : choisis un joueur depuis les leaders, une fiche équipe ou une fiche match.'); return; }
-  const [D, P] = await Promise.all([robot().catch(() => null), fetch('picks.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null)]);
+  const [D, P, TR] = await Promise.all([robot().catch(() => null), fetch('picks.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null), transactions()]);
   let J = null, message = '';
   try {
     if (!directDisponible()) throw new Error('pas de relais');
@@ -235,7 +238,7 @@ async function charger() {
     $('stamp').textContent = `Source : robot (API NHL)${D ? ` · mis à jour le ${D.updated} (heure de Paris)` : ''}.`;
   }
   $('etat').innerHTML = message;
-  donnees = { J, D, P };
+  donnees = { J, D, P, TR };
   rendre();
 }
 surChangementTheme(() => donnees && rendre());

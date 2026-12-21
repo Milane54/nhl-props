@@ -35,6 +35,7 @@ tests/                         test_update.py (robot hors-ligne, sur fixtures/da
 docs/js/vendor/chart.umd.min.js  Chart.js 4.6.3 hébergé dans le dépôt (MIT)
 scripts/verif_charte.py        Vérifie contrastes (≥ 4,5:1) et absence de couleur en dur
 docs/data.json                 Données du jour (généré, ne pas éditer à la main)
+docs/transactions.json         Mouvements d'effectif détectés (généré par le robot, ne pas éditer à la main)
 docs/picks.json                Historique des pronos (généré, ne pas éditer à la main)
 docs/.nojekyll                 Désactive Jekyll sur Pages
 ```
@@ -48,10 +49,11 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
    - `/gamecenter/{id}/boxscore` → règlement des pronos terminés
    - `/club-schedule-season/{équipe}/now` + boxscore du match précédent → `der` (filtre des absents, 1 fois par jour)
    - `/club-schedule-season/{équipe}/now` × 32 + `/skater-stats-leaders` + `/goalie-stats-leaders` → `ligue` (1 fois par jour, arrêt après 3 échecs)
+   - `/roster/{équipe}/current` × 32 → `docs/transactions.json` (1 fois par jour, arrêt après 3 échecs ; jour noté fait si ≥ 30 équipes lues, sinon nouvel essai au passage suivant)
 3. Cotes : The Odds API, marché `player_goal_scorer_anytime`, région `us`, 1 appel par match du jour, une seule fois par match (cache dans `data.json` → `odds`).
    Garde-fous (constantes en tête de `cotes()`) : seulement les matchs pas commencés qui débutent dans moins de 6 h (`FENETRE_COTES`), au plus 2 appels payants par match si les cotes ne sont pas encore publiées (`ESSAIS_MAX`, compteur `oddsTry`), aucun appel sous 15 crédits restants (`RESERVE_CREDITS`). `/events` n'est appelé que s'il reste un match à chercher.
    Conso estimée : ≈ 220 crédits/mois (≈ 7 matchs/jour × 1), pire cas ≈ 460 (2 essais pour chaque match). Clé de correspondance des noms : `cle()` (« C. McDavid » → « c mcdavid »).
-4. L'Action commite `docs/data.json` et `docs/picks.json` (« Données NHL AAAA-MM-JJ ») ; Pages republie `docs/`.
+4. L'Action commite `docs/data.json`, `docs/picks.json` et `docs/transactions.json` (« Données NHL AAAA-MM-JJ ») ; Pages republie `docs/`.
 
 ## Formats
 `data.json` : `{odds, updated, standingsDate, days, veille, teams, cs, pre, res, credits, oddsTry, der, ligue}`
@@ -67,6 +69,8 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
 - `cs[EQ].sk` = `[nom, poste, matchs, buts, passes, points, tirs, temps_glace_s, buts_PP, playerId]`
 - `cs[EQ].go` = `[nom, titularisations, %arrêts]`
 - `odds[gameId][cle_nom]` = `[meilleure_cote, proba_implicite_moyenne, nb_bookmakers]`
+
+`transactions.json` = `{jour, debut, effectifs, mouvements}` : `effectifs[EQ][playerId]` = `[nom, poste, numéro]` (relevé du jour) ; `mouvements` = `[{d, pid, nom, pos, de, vers, type}]`, 60 derniers jours, `type` ∈ `transfert` (quitte `de`, apparaît chez `vers` le même jour), `arrivee`, `depart`. DÉTECTION automatique (effectif d'un jour à l'autre), jamais présentée comme officielle. Premier relevé = point de départ sans mouvement. Équipe illisible ou < 15 joueurs → ancien relevé gardé ; > 8 changements en un jour dans une équipe → ignorés (réponse douteuse). Affiché dans la fiche équipe (Résumé) et la fiche joueur (`sectionMouvements()` de composants.js). Blessures : aucune source officielle gratuite → rien n'est affiché.
 
 `picks.json` : liste de `{id, date, game, pid, player, team, opp, m, p, odds, mkt, res, ts?, late?}`
 - On n'efface ni ne renomme jamais un champ ; on peut en ajouter.

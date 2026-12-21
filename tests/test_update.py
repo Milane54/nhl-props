@@ -160,3 +160,63 @@ d, p = run()
 assert not any("stats-leaders" in a for a in appels), "relu le même jour"
 U.get = fg
 print("OK ligue")
+
+# 7. Mouvements d'effectif détectés (transactions.json) : relevé de départ, puis le lendemain transfert, arrivée, départ,
+#    équipe illisible, réponse incomplète et réponse douteuse (trop de changements) ; relecture le même jour.
+EQS = sorted(D0["teams"])
+def roster_reel(ab):
+    f = f"{REPO}/tests/fixtures/v1/roster/{ab}/current.json"
+    if os.path.exists(f): return json.load(open(f))
+    base = 9000000 + EQS.index(ab) * 100   # équipes sans réponse enregistrée : 22 joueurs fictifs
+    return {"forwards": [{"id": base + i, "firstName": {"default": "Fictif"}, "lastName": {"default": f"{ab}{i}"}, "positionCode": "C", "sweaterNumber": i} for i in range(22)], "defensemen": [], "goalies": []}
+R1 = {ab: roster_reel(ab) for ab in EQS}
+appels = []
+def get_ro(R):
+    def g(path):
+        appels.append(path); ab = path.split("/")[2]
+        if R[ab] is None: raise OSError("panne simulée")
+        return R[ab]
+    return g
+U.get = get_ro(R1)
+t1 = U.effectifs(EQS, "2026-12-20", {})
+assert len(t1["effectifs"]) == 32 and t1["mouvements"] == [] and t1["jour"] == "2026-12-20", "relevé de départ sans mouvement"
+assert t1["debut"] == "2026-12-20"
+assert U.effectifs(EQS, "2026-12-20", t1) is None, "déjà fait aujourd'hui"
+import copy
+R2 = copy.deepcopy(R1)
+transfere = R2["TOR"]["forwards"].pop(0); R2["DET"]["forwards"].append(transfere)          # TOR → DET
+parti = R2["WSH"]["defensemen"].pop(0)                                                     # quitte WSH
+R2["STL"]["forwards"].append({"id": 8999999, "firstName": {"default": "Nouveau"}, "lastName": {"default": "Venu"}, "positionCode": "L", "sweaterNumber": 99})
+R2["FLA"] = {"forwards": R2["FLA"]["forwards"][:5], "defensemen": [], "goalies": []}       # incomplète : ignorée
+R2["TBL"] = None                                                                             # illisible : ancien relevé gardé
+R2["BOS"]["forwards"] = [dict(p, id=p["id"] + 50) for p in R2["BOS"]["forwards"][:10]] + R2["BOS"]["forwards"][10:]  # 20 changements : douteux
+U.get = get_ro(R2)
+t2 = U.effectifs(EQS, "2026-12-21", t1)
+M = {m["pid"]: m for m in t2["mouvements"]}
+print("mouvements détectés", [(m["type"], m["nom"], m["de"], m["vers"]) for m in t2["mouvements"]])
+assert set(M) == {transfere["id"], parti["id"], 8999999}, M
+assert M[transfere["id"]]["type"] == "transfert" and M[transfere["id"]]["de"] == "TOR" and M[transfere["id"]]["vers"] == "DET"
+assert M[parti["id"]]["type"] == "depart" and M[parti["id"]]["de"] == "WSH" and M[parti["id"]]["vers"] is None
+assert M[8999999] == {"d": "2026-12-21", "pid": 8999999, "nom": "N. Venu", "pos": "L", "de": None, "vers": "STL", "type": "arrivee"}
+assert t2["effectifs"]["TBL"] == t1["effectifs"]["TBL"] and t2["effectifs"]["FLA"] == t1["effectifs"]["FLA"]
+assert t2["jour"] == "2026-12-21", "30 équipes lues sur 32 : jour fait"
+assert t2["debut"] == "2026-12-20"
+# 3 équipes illisibles : jour pas marqué fait, nouvel essai au passage suivant, sans compter deux fois les mouvements
+R3 = copy.deepcopy(R2); R3["UTA"] = R3["VGK"] = R3["WPG"] = None; R3["FLA"] = R1["FLA"]; R3["TBL"] = R1["TBL"]
+U.get = get_ro(R3); t2b = U.effectifs(EQS, "2026-12-21", t1)
+assert t2b["jour"] == "2026-12-20" and len(t2b["mouvements"]) == 2, "arrêt après 3 pannes : WSH (dernière) pas lue"
+U.get = get_ro(R2); t2c = U.effectifs(EQS, "2026-12-21", t2b)
+assert t2c["jour"] == "2026-12-21" and len(t2c["mouvements"]) == 3, t2c["mouvements"]
+# 3 pannes de suite : on arrête de demander (le robot a 10 min en tout)
+appels.clear(); U.get = get_ro({ab: None for ab in EQS}); t3 = U.effectifs(EQS, "2026-12-22", t2)
+assert len(appels) == 3 and t3 is None, "rien lu : fichier gardé tel quel"
+# mouvements de plus de 60 jours oubliés
+U.get = get_ro(R2); assert U.effectifs(EQS, "2027-03-01", t2)["mouvements"] == []
+# dans le robot complet : transactions.json écrit, pronos et data.json intacts même si les effectifs sont en panne
+U.get = fg
+setup([]);
+if os.path.exists(W + "/transactions.json"): os.remove(W + "/transactions.json")
+d, p = run()
+assert len(p) >= len(orig) and d["teams"], "panne des effectifs sans effet sur le reste"
+assert not os.path.exists(W + "/transactions.json") or json.load(open(W + "/transactions.json"))["mouvements"] == []
+print("OK effectifs")

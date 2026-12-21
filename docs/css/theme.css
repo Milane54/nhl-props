@@ -295,3 +295,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Zones forcées dans un thème (page charte.html : les deux thèmes côte à côte) */
 .force-clair  { color-scheme: light; background: var(--bg); color: var(--ink); }
 .force-sombre { color-scheme: dark;  background: var(--bg); color: var(--ink); }
+
+/* Mouvements d'effectif détectés (fiche équipe, fiche joueur) */
+.mouvements ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mouvements li { display: grid; grid-template-columns: 6.2em 1fr; gap: 4px 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-carte); padding: 8px 12px; min-height: 44px; }
+.mouvements li .badge { grid-column: 2; justify-self: start; }
+.mouvements .badge { white-space: normal; }
+.mouvements li.sans-nom .badge { grid-row: 1; }
+.mouvements .date { color: var(--mute); font-size: 13px; font-variant-numeric: tabular-nums; }
+.mouvements a { color: inherit; text-decoration: none; }
+.mouvements .badge a { color: var(--blue); font-weight: 600; }
+.mouvements small { color: var(--mute); }
+@media (min-width: 640px) { .mouvements li { grid-template-columns: 6.2em 1fr auto; } .mouvements li .badge { grid-column: 3; } .mouvements li.sans-nom .badge { grid-column: 2; } }

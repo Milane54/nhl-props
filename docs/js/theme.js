@@ -54,6 +54,16 @@
   });
   window.surChangementTheme = fn => abonnes.push(fn);
 
+  // Couleur de la barre du téléphone (application installée) = fond du bandeau de titre, lue dans la charte
+  function barre() {
+    if (!document.body) return;
+    let m = document.querySelector('meta[name="theme-color"]');
+    if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
+    m.content = couleur('--bg', document.querySelector('header.inverse') || document.body);
+  }
+  abonnes.push(barre);
+  document.addEventListener('DOMContentLoaded', barre);
+
   // Échelle des probabilités (charte) : classe p0 à p3
   window.classeProba = p => p >= .5 ? 'p3' : p >= .3 ? 'p2' : p >= .15 ? 'p1' : 'p0';
 })();

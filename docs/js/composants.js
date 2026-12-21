@@ -90,4 +90,24 @@
     nav.innerHTML = '<ul>' + PAGES.map(([url, id, nom, ic]) =>
       `<li><a href="${url}"${nav.dataset.page === id ? ' aria-current="page"' : ''}><span class="ic" aria-hidden="true">${ic}</span>${nom}</a></li>`).join('') + '</ul>';
   });
+
+  /* --- Application installable : service worker (copie des pages et des données sur le téléphone, voir sw.js) --- */
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost'))
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  // Hors connexion : bandeau en haut de page (les pages affichent alors les dernières données gardées)
+  function horsLigne() {
+    let b = document.getElementById('hors-ligne');
+    if (navigator.onLine) { b?.remove(); return; }
+    if (b || !document.querySelector('main')) return;
+    b = document.createElement('div'); b.id = 'hors-ligne'; b.className = 'wrap'; b.style.paddingTop = '12px';
+    b.innerHTML = bandeau('alerte', 'Hors connexion : tu vois les dernières données gardées sur ton téléphone. Elles se mettront à jour au retour du réseau.');
+    document.querySelector('main').before(b);
+  }
+  addEventListener('online', horsLigne); addEventListener('offline', horsLigne);
+  document.addEventListener('DOMContentLoaded', () => {
+    horsLigne();
+    // lien vers la page d'installation dans le pied de page
+    const pied = document.querySelector('.pied');
+    if (pied && !pied.querySelector('a[href="installer.html"]')) pied.insertAdjacentHTML('beforeend', ' · <a href="installer.html">📲 Installer l\'appli</a>');
+  });
 })();

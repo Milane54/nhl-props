@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="img/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Props NHL">
 <title>Fiabilité du modèle · Props NHL</title>
 <meta name="description" content="Le modèle de probas NHL est-il fiable ? Calibration, réussite annoncée contre réelle, ROI au fil du temps, calculés sur tous les pronos enregistrés.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/theme.css">
 <script src="js/theme.js"></script>
 <script src="js/equipes.js"></script>
@@ -31,6 +33,7 @@ section > .note:first-of-type{margin:0 0 12px}
 .t small{display:block;color:var(--mute);font-size:13px}
 .t .mob{display:none}
 .t abbr{text-decoration:none}
+.t small .badge{white-space:normal;text-align:left}
 @media (max-width:640px){
   .t th.d,.t td.d{display:none}
   .t .mob{display:block}

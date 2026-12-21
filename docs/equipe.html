@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fiche équipe NHL</title>
+<meta name="description" content="Fiche équipe NHL : bilan, forme, séries, calendrier et résultats, joueurs, face-à-face.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
+<script src="js/theme.js"></script>
+<script src="js/equipes.js"></script>
+<script src="js/composants.js"></script>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/vendor/chart.umd.min.js" defer></script>
+<style>
+/* Mise en page de la fiche équipe (couleurs : uniquement les variables de css/theme.css et les couleurs d'équipes) */
+header .wrap{padding-block:16px 20px}
+header .haut{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header .retour{color:var(--blue);font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+header h1{font-size:clamp(34px,8vw,52px);display:flex;align-items:center;gap:12px;margin-top:6px}
+header h1 .pastille-eq{width:18px;height:18px}
+header .sous{color:var(--mute);font-size:15px;margin:4px 0 0}
+header .onglets{margin-top:16px}
+main{padding-block:16px 32px;display:grid;gap:24px}
+section > h2{font-size:26px;margin:0 0 10px}
+.duo{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));align-items:start}
+.kpi .num{font-family:var(--f-titre);font-weight:700}
+.bilan td:first-child,.bilan th:first-child{text-align:left}
+.bilan small{display:block;color:var(--mute);font-size:13px}
+.graph{background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:12px;height:260px}
+.liste{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.liste a,.liste .ligne{display:grid;grid-template-columns:5.6em 1fr auto;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--eq,var(--line));border-radius:var(--r-carte);padding:8px 12px;color:inherit;text-decoration:none;min-height:44px}
+.liste a:hover{border-color:var(--blue)}
+.liste .date{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.liste .adv{display:flex;align-items:center;gap:6px;min-width:0}
+.liste .adv b{font-family:var(--f-titre);font-size:17px}
+.liste .adv .lieu{color:var(--mute);font-size:13px}
+.liste .res{font-family:var(--f-titre);font-weight:700;font-size:18px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.liste .res small{font-family:var(--f-texte);font-weight:400;font-size:13px;color:var(--mute)}
+.mois{font-size:16px;color:var(--mute);margin:16px 0 6px;text-transform:capitalize}
+.joueurs td:first-child,.joueurs th:first-child{text-align:left}
+.joueurs .num{color:var(--mute);font-family:var(--f-titre);font-weight:700;margin-right:6px}
+.joueurs small{display:block;color:var(--mute);font-size:13px}
+.joueurs .mob{display:none}
+.joueurs abbr{text-decoration:none}
+@media (max-width:640px){
+  .joueurs th.d,.joueurs td.d{display:none}
+  .joueurs .mob{display:block}
+  .joueurs td,.joueurs th{padding:10px 8px}
+}
+.ff-choix{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+.ff-choix select{min-height:44px;border-radius:var(--r-bouton);border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;padding:0 12px}
+.cmp td:first-child,.cmp th:first-child{text-align:left}
+.bilan td,.cmp td{white-space:nowrap}
+.bilan td:first-child,.cmp td:first-child{white-space:normal}
+@media (max-width:380px){.bilan td,.bilan th,.cmp td,.cmp th{padding-inline:6px}}
+.forme-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:10px 0 0;font-size:14px}
+.forme-ligne b{display:inline-flex;align-items:center;gap:6px}
+</style>
+</head>
+<body>
+<nav id="nav" data-page="classements"></nav>
+<header class="inverse"><div class="wrap">
+  <div class="haut"><a class="retour" href="classements.html">← Classements</a><button class="bouton-theme" type="button">Thème</button></div>
+  <h1 id="titre"><span class="squelette" style="height:48px;width:60%"></span></h1>
+  <p class="sous" id="sous"></p>
+  <div class="onglets" id="vues" role="tablist" aria-label="Rubrique">
+    <button role="tab" data-v="resume">Résumé</button><button role="tab" data-v="calendrier">Calendrier</button><button role="tab" data-v="joueurs">Joueurs</button><button role="tab" data-v="ff">Face-à-face</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <div id="etat" aria-live="polite"></div>
+  <div id="contenu" style="display:grid;gap:24px"></div>
+  <p class="note" id="stamp"></p>
+</main>
+<footer class="pied">18+ · cotes à titre informatif · jouer comporte des risques</footer>
+<script>
+{
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nb = (x, d = 0) => Number(x).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const p = new URLSearchParams(location.search);
+const EQ = (p.get('eq') || '').toUpperCase();
+const VUES = ['resume', 'calendrier', 'joueurs', 'ff'];
+const st = { vue: VUES.includes(p.get('vue')) ? p.get('vue') : 'resume', adv: null, poste: 'tous', filtreCal: 'tous' };
+const FIN = ['OFF', 'FINAL'], POSTES = { C: 'centre', L: 'ailier g.', R: 'ailier d.', D: 'défenseur', G: 'gardien' };
+const FR = { Eastern: 'Est', Western: 'Ouest', Atlantic: 'Atlantique', Metropolitan: 'Métropolitaine', Central: 'Centrale', Pacific: 'Pacifique' };
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const jourCourt = t => new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' });
+const lien = ab => `equipe.html?eq=${encodeURIComponent(ab)}`;
+let fond;   // fond des cartes, pour des couleurs d'équipes lisibles
+const coul = ab => couleursMatch(ab, ab, fond).h;
+
+/* ---------------------------------------------------------------- données */
+// Matchs de saison régulière (et séries) du point de vue de l'équipe
+function matchs(cal) {
+  return (cal?.games || []).filter(g => [2, 3].includes(g.gameType)).sort((a, b) => a.startTimeUTC.localeCompare(b.startTimeUTC)).map(g => {
+    const dom = g.homeTeam.abbrev === EQ, moi = dom ? g.homeTeam : g.awayTeam, eux = dom ? g.awayTeam : g.homeTeam, fini = FIN.includes(g.gameState);
+    const issue = g.gameOutcome?.lastPeriodType || 'REG';
+    const r = !fini ? null : moi.score > eux.score ? 'V' : issue === 'REG' ? 'D' : 'P';
+    return { id: g.id, t: g.startTimeUTC, date: g.gameDate, dom, adv: eux.abbrev, bp: moi.score, bc: eux.score, fini, issue, r, en: !fini && !['FUT', 'PRE'].includes(g.gameState) };
+  });
+}
+// Séries de résultats : en cours, plus longue série de victoires, plus longue série sans victoire
+function series(j) {
+  let enCours = '', n = 0, maxV = 0, maxSans = 0, v = 0, sans = 0;
+  for (const m of j) {
+    if (m.r === 'V') { v++; sans = 0; } else { sans++; v = 0; }
+    maxV = Math.max(maxV, v); maxSans = Math.max(maxSans, sans);
+  }
+  for (let i = j.length - 1; i >= 0 && (j[i].r === 'V') === (j.at(-1)?.r === 'V'); i--) n++;
+  if (j.length) enCours = j.at(-1).r === 'V' ? 'série en cours : victoire' + (n > 1 ? 's' : '') : 'série en cours : sans victoire';
+  return { n, enCours, maxV, maxSans };
+}
+const bilanDe = l => ({ v: l.filter(m => m.r === 'V').length, d: l.filter(m => m.r === 'D').length, p: l.filter(m => m.r === 'P').length,
+  bp: l.reduce((s, m) => s + m.bp, 0), bc: l.reduce((s, m) => s + m.bc, 0) });
+const vdp = b => `${b.v}-${b.d}-${b.p}`;
+const pts = b => 2 * b.v + b.p;
+
+/* ---------------------------------------------------------------- en-tête */
+function rendreTete(T) {
+  const c = couleursMatch(EQ, EQ, couleur('--bg', document.querySelector('header'))).h;
+  $('titre').innerHTML = `${pastilleEquipe(EQ, c)}<span>${esc(T.nom)}</span>`;
+  $('sous').innerHTML = [T.div ? `${T.dseq}<sup>e</sup> division ${esc(FR[T.div] || T.div)}` : '', T.conf ? `${T.cseq}<sup>e</sup> conférence ${esc(FR[T.conf] || T.conf)}` : '',
+    `${T.w}-${T.l}-${T.ot} · ${T.pts} pts`].filter(Boolean).join(' · ');
+  document.title = `${T.nom} · Fiche équipe`;
+  for (const b of document.querySelectorAll('#vues button')) b.setAttribute('aria-selected', b.dataset.v === st.vue);
+}
+
+/* ---------------------------------------------------------------- Résumé */
+function vueResume(T, j, forme) {
+  const joues = j.filter(m => m.fini && !m.en), dom = bilanDe(joues.filter(m => m.dom)), ext = bilanDe(joues.filter(m => !m.dom)), tot = bilanDe(joues);
+  const d5 = bilanDe(joues.slice(-5)), d10 = bilanDe(joues.slice(-10)), un = bilanDe(joues.filter(m => Math.abs(m.bp - m.bc) === 1)), s = series(joues);
+  const vic = { REG: 0, OT: 0, SO: 0 }, def = { REG: 0, OT: 0, SO: 0 };
+  for (const m of joues) (m.r === 'V' ? vic : def)[m.issue] = ((m.r === 'V' ? vic : def)[m.issue] || 0) + 1;
+  const kpi = (v, l, cls = '') => `<div class="kpi"><span class="num ${cls}">${v}</span><small>${l}</small></div>`;
+  const diff = T.gf - T.ga;
+  let html = `<div class="kpis">${kpi(T.pts, 'points')}${kpi(T.pp != null ? nb(T.pp * 100, 1) + ' %' : '–', '% des points possibles')}${kpi((diff > 0 ? '+' : '') + diff, 'différence de buts', diff > 0 ? 'positif' : diff < 0 ? 'negatif' : '')}` +
+    `${kpi(nb(T.gf / T.gp, 2), 'buts marqués / match')}${kpi(nb(T.ga / T.gp, 2), 'buts encaissés / match')}</div>`;
+  const prochain = j.find(m => !m.fini);
+  if (j.length) {
+    const ligne = (lib, b, extra = '') => `<tr><td>${lib}${extra}</td><td>${vdp(b)}</td><td>${pts(b)}</td><td>${b.bp}-${b.bc}</td></tr>`;
+    html += `<div class="duo"><section><h2>Bilan</h2><div class="scroll"><table class="tableau bilan"><thead><tr><th></th><th><abbr title="Victoires-Défaites-Défaites en prolongation ou aux tirs au but">V-D-DP</abbr></th><th>Pts</th><th>Buts</th></tr></thead><tbody>` +
+      ligne('Saison', tot) + ligne('Domicile', dom) + ligne('Extérieur', ext) + ligne('5 derniers', d5) + ligne('10 derniers', d10) + ligne('À 1 but d\'écart', un) +
+      `</tbody></table></div><p class="forme-ligne"><b>Forme (10 derniers, du plus ancien au plus récent)</b> ${pastillesForme(joues.slice(-10).map(m => m.r).join(''))}</p><p class="note">Victoires : ${vic.REG} en temps réglementaire, ${vic.OT} en prolongation, ${vic.SO} aux tirs au but. Défaites : ${def.REG} en temps réglementaire, ${def.OT} en prolongation, ${def.SO} aux tirs au but.</p></section>` +
+      `<section><h2>Séries</h2><div class="kpis">${kpi(s.enCours ? s.n : '–', s.enCours || 'série en cours')}${kpi(s.maxV, 'plus longue série de victoires')}${kpi(s.maxSans, 'plus longue série sans victoire')}</div>` +
+      (prochain ? `<h2 style="margin-top:20px">Prochain match</h2><ul class="liste">${ligneMatch(prochain)}</ul>` : '') +
+      `<h2 style="margin-top:20px">Derniers résultats</h2><ul class="liste">${joues.slice(-5).reverse().map(ligneMatch).join('')}</ul></section></div>`;
+    html += `<div class="duo"><section><h2>Buts pour et contre, match par match</h2><div class="graph"><canvas id="g-buts" aria-label="Buts marqués et encaissés à chaque match de la saison"></canvas></div></section>` +
+      `<section><h2>Points cumulés</h2><div class="graph"><canvas id="g-pts" aria-label="Points cumulés au fil des matchs"></canvas></div></section></div>`;
+  } else {
+    html += `<section><h2>Bilan</h2><div class="scroll"><table class="tableau bilan"><thead><tr><th></th><th>V-D-DP</th></tr></thead><tbody>` +
+      `<tr><td>Saison</td><td>${T.w}-${T.l}-${T.ot}</td></tr>${T.dom ? `<tr><td>Domicile</td><td>${esc(T.dom)}</td></tr><tr><td>Extérieur</td><td>${esc(T.ext)}</td></tr>` : ''}<tr><td>10 derniers</td><td>${esc(T.l10)}<small>${pastillesForme(forme)}</small></td></tr>` +
+      `</tbody></table></div>${T.rw != null ? `<p class="note">Victoires en temps réglementaire : ${T.rw} · avec la prolongation : ${T.row} · aux tirs au but : ${T.sow}.</p>` : ''}</section>`;
+  }
+  return html;
+}
+function graphes(j) {
+  if (!window.Chart || !$('g-buts')) return;
+  const joues = j.filter(m => m.fini && !m.en), lab = joues.map((m, i) => `${i + 1}`);
+  const info = joues.map(m => `${jourCourt(m.t)} ${m.dom ? 'vs' : '@'} ${m.adv} : ${m.bp}-${m.bc}`);
+  graphique($('g-buts'), () => ({
+    type: 'bar',
+    data: { labels: lab, datasets: [{ label: 'Buts marqués', data: joues.map(m => m.bp), backgroundColor: couleur('--blue') }, { label: 'Buts encaissés', data: joues.map(m => m.bc), backgroundColor: couleur('--red') }] },
+    options: { maintainAspectRatio: false, scales: { x: { title: { display: true, text: 'Match n°' }, ticks: { maxTicksLimit: 10 } }, y: { beginAtZero: true, ticks: { stepSize: 1 } } },
+      plugins: { tooltip: { callbacks: { title: it => info[it[0].dataIndex] } } } },
+  }));
+  let cumul = 0;
+  const pts = joues.map(m => (cumul += m.r === 'V' ? 2 : m.r === 'P' ? 1 : 0));
+  graphique($('g-pts'), () => ({
+    type: 'line',
+    data: { labels: lab, datasets: [{ label: 'Points', data: pts, borderColor: couleur('--blue'), backgroundColor: couleur('--blue'), borderWidth: 2.5, pointRadius: 0 },
+      { label: 'Rythme de 1 point par match', data: lab.map((_, i) => i + 1), borderColor: couleur('--neutral'), borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 }] },
+    options: { maintainAspectRatio: false, scales: { x: { title: { display: true, text: 'Match n°' }, ticks: { maxTicksLimit: 10 } }, y: { beginAtZero: true } },
+      plugins: { tooltip: { callbacks: { title: it => info[it[0].dataIndex] } } } },
+  }));
+}
+
+/* ---------------------------------------------------------------- Calendrier */
+function ligneMatch(m) {
+  const lieu = m.dom ? 'vs' : '@', titre = m.dom ? 'à domicile' : 'à l\'extérieur';
+  let res;
+  if (m.fini) res = `<span class="forme"><i class="${m.r.toLowerCase()}">${m.r}</i></span><span class="sr">${m.r === 'V' ? 'victoire' : 'défaite'}</span> ${m.bp}-${m.bc}${m.issue !== 'REG' ? ` <small>${m.issue === 'OT' ? 'prol.' : 't.a.b.'}</small>` : ''}`;
+  else if (m.en) res = `<span class="etat direct">En cours</span>`;
+  else res = `<small>${heureParis(m.t)}</small>`;
+  return `<li><a href="match.html?id=${m.id}" style="--eq:${coul(m.adv)}"><span class="date">${jourCourt(m.t)}</span><span class="adv"><span class="lieu" title="${titre}">${lieu}</span>${pastilleEquipe(m.adv, coul(m.adv))}<b>${esc(m.adv)}</b></span><span class="res">${res}</span></a></li>`;
+}
+function vueCalendrier(j) {
+  if (!j.length) return bandeau('', 'Calendrier indisponible sans le direct (relais injoignable). Réessaie plus tard.');
+  const l = j.filter(m => st.filtreCal === 'tous' || (st.filtreCal === 'joues') === m.fini);
+  const parMois = {};
+  for (const m of l) (parMois[new Date(m.t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', month: 'long', year: 'numeric' })] ??= []).push(m);
+  return `<section><div class="puces" id="filtre-cal" role="group" aria-label="Matchs">${[['tous', 'Tous'], ['joues', 'Joués'], ['avenir', 'À venir']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${st.filtreCal === v}">${t}</button>`).join('')}</div>` +
+    Object.entries(parMois).map(([mois, ms]) => `<h2 class="mois">${esc(mois)}</h2><ul class="liste">${ms.map(ligneMatch).join('')}</ul>`).join('') +
+    `<p class="note">Heures de Paris. vs = à domicile, @ = à l'extérieur. Touche un match pour sa fiche.</p></section>`;
+}
+
+/* ---------------------------------------------------------------- Joueurs */
+function vueJoueurs(S, R) {
+  if (!S) return bandeau('', 'Stats des joueurs indisponibles sans le direct (relais injoignable). Réessaie plus tard.');
+  const num = {}; for (const x of [...(R?.forwards || []), ...(R?.defensemen || []), ...(R?.goalies || [])]) num[x.id] = x.sweaterNumber;
+  const nom = x => `${x.firstName?.default?.[0]}. ${x.lastName?.default}`;
+  const sk = S.skaters.filter(x => st.poste === 'tous' || (st.poste === 'D') === (x.positionCode === 'D')).sort((a, b) => b.points - a.points || b.goals - a.goals);
+  const lp = sk.map(x => `<tr><td data-v="${esc(x.lastName?.default)}">${num[x.playerId] != null ? `<span class="num">#${num[x.playerId]}</span>` : ''}<b>${esc(nom(x))}</b><small>${POSTES[x.positionCode] || x.positionCode}<span class="mob" style="display:inline"> · ${x.gamesPlayed} MJ · ${mmss(x.avgTimeOnIcePerGame)}</span></small></td>` +
+    `<td class="d">${x.gamesPlayed}</td><td>${x.goals}</td><td>${x.assists}</td><td><b>${x.points}</b></td><td class="d" data-v="${x.plusMinus}">${x.plusMinus > 0 ? '+' : ''}${x.plusMinus}</td><td class="d">${x.shots}</td>` +
+    `<td class="d" data-v="${x.shootingPctg}">${nb(x.shootingPctg * 100, 1)}</td><td class="d" data-v="${x.avgTimeOnIcePerGame}">${mmss(x.avgTimeOnIcePerGame)}</td><td class="d">${x.powerPlayGoals}</td></tr>`).join('');
+  const lg = S.goalies.sort((a, b) => b.gamesPlayed - a.gamesPlayed).map(x => `<tr><td data-v="${esc(x.lastName?.default)}">${num[x.playerId] != null ? `<span class="num">#${num[x.playerId]}</span>` : ''}<b>${esc(nom(x))}</b><small class="mob">${x.gamesPlayed} MJ · ${x.wins}-${x.losses}-${x.overtimeLosses}</small></td>` +
+    `<td class="d">${x.gamesPlayed}</td><td class="d">${x.gamesStarted}</td><td class="d">${x.wins}-${x.losses}-${x.overtimeLosses}</td><td data-v="${x.savePercentage}">${nb(x.savePercentage * 100, 1)} %</td><td data-v="${x.goalsAgainstAverage}">${nb(x.goalsAgainstAverage, 2)}</td><td class="d">${x.shutouts}</td></tr>`).join('');
+  return `<section><h2>Patineurs</h2><div class="puces" id="poste" role="group" aria-label="Poste" style="margin-bottom:10px">${[['tous', 'Tous'], ['A', 'Attaquants'], ['D', 'Défenseurs']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${st.poste === v}">${t}</button>`).join('')}</div>` +
+    `<div class="scroll"><table class="tableau joueurs"><thead><tr><th>Joueur</th><th class="d"><abbr title="Matchs joués">MJ</abbr></th><th><abbr title="Buts">B</abbr></th><th><abbr title="Passes">A</abbr></th><th><abbr title="Points">Pts</abbr></th><th class="d">+/-</th><th class="d">Tirs</th><th class="d">% tir</th><th class="d"><abbr title="Temps de glace moyen par match">Temps</abbr></th><th class="d"><abbr title="Buts en supériorité numérique">B sup.</abbr></th></tr></thead><tbody>${lp}</tbody></table></div></section>` +
+    `<section><h2>Gardiens</h2><div class="scroll"><table class="tableau joueurs"><thead><tr><th>Gardien</th><th class="d">MJ</th><th class="d"><abbr title="Titularisations">Tit.</abbr></th><th class="d">V-D-DP</th><th>% arrêts</th><th><abbr title="Buts accordés par match">Moy.</abbr></th><th class="d"><abbr title="Blanchissages">Bl.</abbr></th></tr></thead><tbody>${lg}</tbody></table></div>` +
+    `<p class="note">Saison régulière en cours. Temps = temps de glace moyen par match (min:s). Touche un en-tête pour trier.</p></section>`;
+}
+
+/* ---------------------------------------------------------------- Face-à-face */
+function vueFF(j, tous, forme) {
+  if (!j.length) return bandeau('', 'Face-à-face indisponible sans le direct (relais injoignable). Réessaie plus tard.');
+  const advs = [...new Set(j.map(m => m.adv))].sort();
+  st.adv ??= j.find(m => !m.fini)?.adv || advs[0];
+  const l = j.filter(m => m.adv === st.adv), b = bilanDe(l.filter(m => m.fini && !m.en)), A = tous[EQ], B = tous[st.adv];
+  const ligne = (lib, f) => A && B ? `<tr><td>${lib}</td><td>${f(A, EQ)}</td><td>${f(B, st.adv)}</td></tr>` : '';
+  const cmp = A && B ? `<section><h2>Comparaison de la saison</h2><div class="scroll"><table class="tableau cmp"><thead><tr><th></th><th>${pastilleEquipe(EQ, coul(EQ))} ${esc(EQ)}</th><th>${pastilleEquipe(st.adv, coul(st.adv))} ${esc(st.adv)}</th></tr></thead><tbody>` +
+    ligne('Bilan', x => `${x.w}-${x.l}-${x.ot}`) + ligne('Points', x => x.pts) + ligne('% des points', x => x.pp != null ? nb(x.pp * 100, 1) + ' %' : '–') +
+    ligne('Buts pour / match', x => nb(x.gf / x.gp, 2)) + ligne('Buts contre / match', x => nb(x.ga / x.gp, 2)) + ligne('Domicile', x => esc(x.dom || '–')) + ligne('Extérieur', x => esc(x.ext || '–')) +
+    ligne('10 derniers', x => esc(x.l10)) + `</tbody></table></div>` +
+    [EQ, st.adv].map(ab => forme[ab] ? `<p class="forme-ligne"><b>${pastilleEquipe(ab, coul(ab))} ${esc(ab)}</b> ${pastillesForme(forme[ab])}</p>` : '').join('') + `</section>` : '';
+  return `<section><div class="ff-choix"><label for="adv"><b>Adversaire</b></label><select id="adv">${advs.map(a => `<option value="${esc(a)}"${a === st.adv ? ' selected' : ''}>${esc(a)} · ${esc(tous[a]?.nom || '')}</option>`).join('')}</select></div>` +
+    `<h2>${esc(EQ)} contre ${esc(st.adv)} cette saison</h2>` +
+    (b.v + b.d + b.p ? `<div class="kpis" style="margin-bottom:12px"><div class="kpi"><span class="num">${vdp(b)}</span><small>bilan de ${esc(EQ)} (V-D-DP)</small></div><div class="kpi"><span class="num">${b.bp}-${b.bc}</span><small>buts marqués - encaissés</small></div></div>` : '<p class="note">Pas encore de match joué entre les deux équipes cette saison.</p>') +
+    `<ul class="liste">${l.map(ligneMatch).join('')}</ul><p class="note">Saison en cours seulement.</p></section>${cmp}`;
+}
+
+/* ---------------------------------------------------------------- assemblage */
+let donnees = null;
+function rendre() {
+  const { T, j, S, R, tous, forme } = donnees;
+  fond = couleur('--card');
+  rendreTete(T);
+  $('contenu').innerHTML = st.vue === 'resume' ? vueResume(T, j, forme[EQ]) : st.vue === 'calendrier' ? vueCalendrier(j) : st.vue === 'joueurs' ? vueJoueurs(S, R) : vueFF(j, tous, forme);
+  for (const t of document.querySelectorAll('table.joueurs')) rendreTriable(t);
+  if (st.vue === 'resume') graphes(j);
+}
+const depuisAPI = t => ({ ab: t.teamAbbrev.default, nom: t.teamName?.fr || t.teamName?.default, div: t.divisionName, conf: t.conferenceName, dseq: t.divisionSequence, cseq: t.conferenceSequence,
+  gp: t.gamesPlayed, w: t.wins, l: t.losses, ot: t.otLosses, pts: t.points, pp: t.pointPctg, gf: t.goalFor, ga: t.goalAgainst, rw: t.regulationWins, row: t.regulationPlusOtWins,
+  sow: t.shootoutWins, l10: `${t.l10Wins}-${t.l10Losses}-${t.l10OtLosses}`, dom: `${t.homeWins}-${t.homeLosses}-${t.homeOtLosses}`, ext: `${t.roadWins}-${t.roadLosses}-${t.roadOtLosses}` });
+const depuisRobot = (ab, t) => ({ ab, nom: t.n, ...t });
+
+async function charger() {
+  if (!/^[A-Z]{3}$/.test(EQ)) { $('titre').textContent = 'Équipe introuvable'; $('etat').innerHTML = bandeau('erreur', 'Adresse incomplète : choisis une équipe depuis les classements.'); return; }
+  let D = null; try { D = await robot(); } catch {}
+  const forme = D?.ligue?.forme || {};
+  let message = '';
+  try {
+    if (!directDisponible()) throw new Error('pas de relais');
+    const [s, cal, S, R] = await Promise.all([nhl('standings/now'), nhl(`club-schedule-season/${EQ}/now`), nhl(`club-stats/${EQ}/now`).catch(() => null), nhl(`roster/${EQ}/current`).catch(() => null)]);
+    const tous = Object.fromEntries(s.standings.map(depuisAPI).map(x => [x.ab, x]));
+    if (!tous[EQ]) throw new Error('équipe inconnue');
+    donnees = { T: tous[EQ], j: matchs(cal), S, R, tous, forme };
+    $('stamp').textContent = `Source : API NHL (via relais) · relevé à ${maintenantParis()} (heure de Paris).` + (forme[EQ] ? ` Forme : robot, ${D.updated}.` : '');
+  } catch (e) {
+    const t = D?.teams?.[EQ];
+    if (!t) { $('titre').textContent = 'Équipe introuvable'; $('etat').innerHTML = bandeau('erreur', directDisponible() ? 'Équipe inconnue ou données indisponibles pour le moment. Réessaie plus tard.' : 'Équipe inconnue.'); return; }
+    const tous = Object.fromEntries(Object.entries(D.teams).map(([ab, x]) => [ab, depuisRobot(ab, x)]));
+    donnees = { T: tous[EQ], j: [], S: null, R: null, tous, forme };
+    message = bandeau(directDisponible() ? 'alerte' : '', `Direct indisponible : bilan au dernier passage du robot (${D.updated}). Calendrier, joueurs et face-à-face reviendront avec le direct.`);
+    $('stamp').textContent = `Source : robot (API NHL) · mis à jour le ${D.updated} (heure de Paris).`;
+  }
+  $('etat').innerHTML = message;
+  rendre();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#vues button, #filtre-cal button, #poste button'); if (!b || !donnees) return;
+  if (b.closest('#vues')) { st.vue = b.dataset.v; history.replaceState(null, '', `?eq=${EQ}&vue=${st.vue}`); }
+  else if (b.closest('#filtre-cal')) st.filtreCal = b.dataset.v;
+  else st.poste = b.dataset.v;
+  rendre();
+});
+document.addEventListener('change', e => { if (e.target.id === 'adv') { st.adv = e.target.value; rendre(); } });
+surChangementTheme(() => donnees && rendre());
+addEventListener('DOMContentLoaded', charger);
+}
+</script>
+</body>
+</html>

@@ -18,6 +18,7 @@ docs/index.html                Accueil « Matchs » : hier / aujourd'hui / demai
 docs/match.html                Fiche match (?id=…) : score par période, 3 étoiles, tirs au but, filtre par période (carte, comparaison, fil), gardiens, compositions / effectifs avec absents probables, probas figées vs réel + stats du joueur ; secours = data.json
 docs/classements.html         Classements : division, conférence, wild card, ligue + forme sur 10 matchs (direct standings/now, secours = data.json)
 docs/leaders.html              Leaders : top 20 buts, passes, points, victoires, % arrêts, moyenne (data.json → ligue.leaders)
+docs/equipe.html               Fiche équipe (?eq=TOR&vue=resume|calendrier|joueurs|ff) : bilan dom./ext./5/10 derniers, victoires et défaites rég./prol./t.a.b., séries, graphiques buts et points, calendrier, stats joueurs triables, face-à-face (saison en cours) ; direct standings + club-schedule-season + club-stats + roster ; secours = teams du robot (résumé seulement). Liens depuis classements, leaders et la fiche match
 docs/props.html                Page Props (HTML + mise en page + JS, copie du modèle model()) ; ex-index.html
 docs/js/config.js              PROXY = adresse du relais Cloudflare (vide = pas installé → données du robot)
 docs/js/api.js                 nhl(chemin) via le relais (8 s max), robot() = data.json, jourNHL(), heureParis()

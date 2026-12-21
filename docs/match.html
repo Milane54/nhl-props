@@ -87,6 +87,8 @@ section > h2{font-size:26px;margin:0 0 10px}
 .tab{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tab li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--eq,var(--line));border-radius:var(--r-carte);padding:8px 12px}
 .tab .n{color:var(--mute);font-variant-numeric:tabular-nums;min-width:1.6em}
+.tableau-score a.ab{color:inherit;text-decoration:none}
+.tableau-score a.ab:hover{text-decoration:underline}
 </style>
 </head>
 <body>
@@ -183,7 +185,7 @@ function rendreTete(g) {
   const c = couleursMatch(g.a.ab, g.h.ab, couleur('--bg', document.querySelector('header')));
   st.c = couleursMatch(g.a.ab, g.h.ab, couleur('--card'));
   const [cls, txt] = etat(g), commence = cls !== 'a-venir';
-  const eq = (e, k) => `<div class="eq"><span class="ab">${pastilleEquipe(e.ab, c[k])}${esc(e.ab)}</span><span class="nom">${esc(e.nom)}</span></div>`;
+  const eq = (e, k) => `<div class="eq"><a class="ab" href="equipe.html?eq=${encodeURIComponent(e.ab)}" title="Fiche équipe">${pastilleEquipe(e.ab, c[k])}${esc(e.ab)}</a><span class="nom">${esc(e.nom)}</span></div>`;
   const perd = (x, y) => FINI.includes(g.st) && x < y ? ' class="perd"' : '';
   $('tete').innerHTML = `<div class="tableau-score">${eq(g.a, 'a')}<div class="centre">` +
     (commence ? `<div class="score"><span${perd(g.a.score, g.h.score)}>${esc(g.a.score)}</span> – <span${perd(g.h.score, g.a.score)}>${esc(g.h.score)}</span></div>` : `<div class="score">–</div>`) +

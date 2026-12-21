@@ -44,6 +44,8 @@ h3{font-size:18px;margin:4px 0 0;color:var(--mute)}
   .cl .eq .nom{display:none}
   .cl td:first-child,.cl th:first-child{font-size:13px;padding-inline:4px 2px}
 }
+.cl a.eq{color:inherit;text-decoration:none;min-height:32px}
+.cl a.eq:hover b{color:var(--blue);text-decoration:underline}
 </style>
 </head>
 <body>
@@ -88,7 +90,7 @@ function tableau(lignes, rang, coupe) {
   const corps = lignes.map((x, i) => {
     const col = couleursMatch(x.ab, x.ab, fond).h, f = pastillesForme(st.forme[x.ab]), bilan = `${x.w}-${x.l}-${x.ot}`;
     return `<tr${coupe && i === coupe - 1 ? ' class="coupe"' : ''}><td>${rang(x, i)}</td>` +
-      `<td data-v="${esc(x.ab)}"><div class="eq">${pastilleEquipe(x.ab, col)}<b>${esc(x.ab)}</b><span class="nom">${esc(x.nom)}</span></div><small class="mob">${bilan}${x.serie ? ' · série ' + esc(x.serie) : ''}</small>${f ? `<small class="mob" style="margin-top:4px">${f}</small>` : ''}</td>` +
+      `<td data-v="${esc(x.ab)}"><a class="eq" href="equipe.html?eq=${encodeURIComponent(x.ab)}">${pastilleEquipe(x.ab, col)}<b>${esc(x.ab)}</b><span class="nom">${esc(x.nom)}</span></a><small class="mob">${bilan}${x.serie ? ' · série ' + esc(x.serie) : ''}</small>${f ? `<small class="mob" style="margin-top:4px">${f}</small>` : ''}</td>` +
       `<td class="d">${x.gp}</td><td class="d">${x.w}</td><td class="d">${x.l}</td><td class="d">${x.ot}</td>` +
       `<td class="pts" data-v="${x.pts}">${x.pts}<small class="mob">${x.gp} MJ</small></td><td class="d" data-v="${x.pp}">${x.pp != null ? (x.pp * 100).toFixed(1).replace('.', ',') : '–'}</td>` +
       `<td class="d" data-v="${x.diff}"><span class="${x.diff > 0 ? 'positif' : x.diff < 0 ? 'negatif' : ''}">${x.diff > 0 ? '+' : ''}${x.diff}</span></td><td class="d">${x.rw ?? '–'}</td>` +

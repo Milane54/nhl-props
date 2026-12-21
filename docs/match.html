@@ -36,6 +36,11 @@ section > h2{font-size:26px;margin:0 0 10px}
 .fil .ic{font-weight:700}
 .fil .but .ic{color:var(--red)}
 .fil small{display:block;color:var(--mute);font-size:13px}
+#t-modele small .eqtag{font-size:13px;margin-top:2px}
+#t-modele small{display:block}
+#t-modele .mob{display:none;color:var(--mute);margin-top:3px}
+@media (max-width:560px){#t-modele th:nth-child(3),#t-modele td:nth-child(3){display:none}#t-modele .mob{display:block}#t-modele td,#t-modele th{padding:10px 8px}}
+.eqtag{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-family:var(--f-titre);font-size:15px;margin-right:6px;white-space:nowrap}
 .fil .marque{font-family:var(--f-titre);font-weight:700;font-size:18px;margin-left:6px}
 .stats{display:grid;gap:12px}
 .stat{display:grid;grid-template-columns:3.5em 1fr 3.5em;gap:4px 8px;align-items:center;font-variant-numeric:tabular-nums}
@@ -85,7 +90,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pct = x => Math.round(x * 100) + ' %';
 const A_VENIR = ['FUT', 'PRE'], DIRECT = ['LIVE', 'CRIT'], FINI = ['OFF', 'FINAL'];
 const id = new URLSearchParams(location.search).get('id');
-const st = { m: 'g', filtre: 'tout', minuteur: null, g: null };
+const st = { m: 'g', filtre: 'tout', eqFil: '', eqMod: '', minuteur: null, g: null };
+// Choix d'équipe (fil du match, probas) : « Les deux » ou une seule équipe
+const choixEquipe = (cle, val, g) => `<div class="puces" data-eq="${cle}" style="margin-bottom:10px" role="group" aria-label="Équipe">` +
+  [['', 'Les deux'], [g.a.ab, null, 'a'], [g.h.ab, null, 'h']].map(([v, l, k]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${val === v}">${l || pastilleEquipe(v, st.c[k]) + ' ' + esc(v)}</button>`).join('') + '</div>';
+const etiquette = (ab, c) => `<span class="eqtag">${pastilleEquipe(ab, c)}${esc(ab)}</span>`;
 
 const nomPeriode = p => !p ? '' : p.periodType === 'OT' ? 'Prol.' : p.periodType === 'SO' ? 'TAB' : ['1re', '2e', '3e'][p.number - 1] || `${p.number}e`;
 const FORCE = { ev: 'égalité', pp: 'supériorité', sh: 'infériorité' };
@@ -146,19 +155,20 @@ function sectionFil(d, g) {
   const ev = evenements(d, g);
   if (!ev.length) return '';
   const coul = ab => ab === g.a.ab ? st.c.a : st.c.h;
-  const items = ev.filter(e => st.filtre === 'tout' || (st.filtre === 'buts') === (e.type === 'but')).map(e => {
+  const abEv = e => e.type === 'but' ? (e.b.teamAbbrev?.default || e.b.teamAbbrev) : (e.x.teamAbbrev?.default || e.x.teamAbbrev);
+  const items = ev.filter(e => (st.filtre === 'tout' || (st.filtre === 'buts') === (e.type === 'but')) && (!st.eqFil || abEv(e) === st.eqFil)).map(e => {
     if (e.type === 'but') {
       const b = e.b, ab = b.teamAbbrev?.default || b.teamAbbrev, passes = (b.assists || []).map(a => `${esc(a.name?.default)} (${esc(a.assistsToDate)})`).join(', ');
       const types = [e.per.periodType === 'SO' ? 'tir au but' : FORCE[b.strength], b.goalModifier === 'empty-net' ? 'filet désert' : ''].filter(Boolean);
-      return `<li class="but" style="--eq:${coul(ab)}"><span class="t">${nomPeriode(e.per)} · ${esc(e.t)}</span><div><span class="ic" aria-hidden="true">●</span> <b>But · ${esc(b.name?.default)}</b> (${esc(b.goalsToDate)}) <span class="mute">${esc(ab)}</span>` +
+      return `<li class="but" style="--eq:${coul(ab)}"><span class="t">${nomPeriode(e.per)} · ${esc(e.t)}</span><div>${etiquette(ab, coul(ab))}<span class="ic" aria-hidden="true">●</span> <b>But · ${esc(b.name?.default)}</b> (${esc(b.goalsToDate)})` +
         `<span class="marque">${esc(b.awayScore)}-${esc(b.homeScore)}</span> ${types.map(t => `<span class="badge">${t}</span>`).join(' ')}` +
         `<small>${passes ? 'Passes : ' + passes : 'Sans passe'}${b.shotType ? ' · ' + esc(TIRS[b.shotType] || b.shotType) : ''}</small></div></li>`;
     }
     const x = e.x, ab = x.teamAbbrev?.default || x.teamAbbrev, qui = x.committedByPlayer ? `${esc(x.committedByPlayer.firstName?.default?.[0])}. ${esc(x.committedByPlayer.lastName?.default)}` : 'Banc';
-    return `<li style="--eq:${coul(ab)}"><span class="t">${nomPeriode(e.per)} · ${esc(e.t)}</span><div><span class="ic" aria-hidden="true">▮</span> Pénalité · ${qui} <span class="mute">${esc(ab)}</span> <span class="badge">${esc(TYPES_P[x.type] || x.duration + ' min')}</span>` +
+    return `<li style="--eq:${coul(ab)}"><span class="t">${nomPeriode(e.per)} · ${esc(e.t)}</span><div>${etiquette(ab, coul(ab))}<span class="ic" aria-hidden="true">▮</span> Pénalité · ${qui} <span class="badge">${esc(TYPES_P[x.type] || x.duration + ' min')}</span>` +
       `<small>${esc(FAUTES[x.descKey] || String(x.descKey || '').replace(/-/g, ' '))}${x.drawnBy ? ` · obtenue par ${esc(x.drawnBy.firstName?.default?.[0])}. ${esc(x.drawnBy.lastName?.default)}` : ''}</small></div></li>`;
   }).join('') || '<li class="mute">Rien pour ce filtre.</li>';
-  return `<section><h2>Fil du match</h2><div class="onglets" id="filtre" role="tablist" style="margin-bottom:10px">${[['tout', 'Tout'], ['buts', 'Buts'], ['penalites', 'Pénalités']].map(([k, l]) => `<button role="tab" data-f="${k}" aria-selected="${st.filtre === k}">${l}</button>`).join('')}</div><ul class="fil">${items}</ul></section>`;
+  return `<section><h2>Fil du match</h2><div class="onglets" id="filtre" role="tablist" style="margin-bottom:10px">${[['tout', 'Tout'], ['buts', 'Buts'], ['penalites', 'Pénalités']].map(([k, l]) => `<button role="tab" data-f="${k}" aria-selected="${st.filtre === k}">${l}</button>`).join('')}</div>${choixEquipe('eqFil', st.eqFil, g)}<ul class="fil">${items}</ul></section>`;
 }
 
 const LIB = [['sog', 'Tirs cadrés'], ['faceoffWinningPctg', 'Mises en jeu gagnées'], ['powerPlay', 'Supériorités (buts / occasions)'], ['pim', 'Minutes de pénalité'],
@@ -241,20 +251,20 @@ function sectionModele(d, g, D) {
   const rr = D.res?.[String(id)]?.pl;
   if (!Object.keys(reel).length && rr) for (const [k, v] of Object.entries(rr)) reel[k] = v;
   const k = { g: 0, a: 1, p: 2 }[st.m], fini = FINI.includes(g.st), commence = !A_VENIR.includes(g.st);
-  const toutes = Object.entries(pre).map(([pid, pr]) => ({ pid, p: pr[k], n: noms[pid] || ['#' + pid, ''] })).sort((x, y) => y.p - x.p).map(x => {
+  const toutes = Object.entries(pre).map(([pid, pr]) => ({ pid, p: pr[k], n: noms[pid] || ['#' + pid, ''] })).filter(x => !st.eqMod || x.n[1] === st.eqMod).sort((x, y) => y.p - x.p).map(x => {
     const r = reel[x.pid];
     let cell = '<span class="badge attente">⏳ à venir</span>', v = -1;
     if (r) { const n = st.m === 'g' ? r[0] : st.m === 'a' ? r[1] : r[0] + r[1]; v = n;
-      cell = n ? `<span class="badge reussi">✓ ${n}</span>` : fini ? '<span class="badge rate">✗ 0</span>' : '<span class="badge attente">0 pour l\'instant</span>'; }
+      cell = n ? `<span class="badge reussi">✓ ${n}</span>` : fini ? '<span class="badge rate">✗ 0</span>' : '<span class="badge attente">0 en cours</span>'; }
     else if (fini) { cell = '<span class="badge absent">absent</span>'; v = -2; }
     else if (commence) cell = '<span class="badge attente">⏳ en cours</span>';
-    return `<tr><td><b>${esc(x.n[0])}</b><small>${esc(x.n[1])}</small></td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span></td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td><td data-v="${v}">${cell}</td></tr>`;
+    return `<tr><td><b>${esc(x.n[0])}</b>${x.n[1] ? `<small>${etiquette(x.n[1], x.n[1] === g.a.ab ? st.c.a : st.c.h)}</small>` : ''}</td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span><small class="mob">cote ${(1 / x.p).toFixed(2)}</small></td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td><td data-v="${v}">${cell}</td></tr>`;
   });
   const lignes = (st.tout ? toutes : toutes.slice(0, 15)).join('');
   const plus = toutes.length > 15 ? `<button class="bouton discret" id="tout" type="button" style="margin-top:10px">${st.tout ? 'Voir les 15 premiers' : `Voir les ${toutes.length} joueurs`}</button>` : '';
   const L = { g: 'but', a: 'passe', p: 'point' }[st.m];
   return `<section><h2>Probas du modèle et résultat réel</h2><p class="note" style="margin:-4px 0 10px">Probas de ${L} calculées par le robot ${commence ? 'avant le coup d\'envoi (figées)' : '(figées au coup d\'envoi)'} ; « réel » = nombre de ${L}s marqués dans ce match.</p>` +
-    `<div class="onglets" id="marche" role="tablist" style="margin-bottom:10px">${[['g', 'But'], ['a', 'Passe'], ['p', 'Point']].map(([m, l]) => `<button role="tab" data-m="${m}" aria-selected="${st.m === m}">${l}</button>`).join('')}</div>` +
+    `<div class="onglets" id="marche" role="tablist" style="margin-bottom:10px">${[['g', 'But'], ['a', 'Passe'], ['p', 'Point']].map(([m, l]) => `<button role="tab" data-m="${m}" aria-selected="${st.m === m}">${l}</button>`).join('')}</div>${choixEquipe('eqMod', st.eqMod, g)}` +
     `<div class="scroll"><table class="tableau" id="t-modele"><thead><tr><th>Joueur</th><th>Proba ${L}</th><th>Cote juste</th><th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}</section>`;
 }
 
@@ -337,8 +347,9 @@ async function charger(silencieux) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.attente) { st.attente = false; charger(true); } });
 document.addEventListener('click', e => {
-  const b = e.target.closest('#marche button, #filtre button, #tout'); if (!b || !dernier) return;
-  if (b.id === 'tout') st.tout = !st.tout; else if (b.dataset.m) st.m = b.dataset.m; else st.filtre = b.dataset.f;
+  const b = e.target.closest('#marche button, #filtre button, #tout, [data-eq] button'); if (!b || !dernier) return;
+  const eq = b.parentElement.dataset.eq;
+  if (eq) st[eq] = b.dataset.v; else if (b.id === 'tout') st.tout = !st.tout; else if (b.dataset.m) st.m = b.dataset.m; else st.filtre = b.dataset.f;
   rendre();
 });
 surChangementTheme(() => dernier && rendre());

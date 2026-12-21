@@ -61,6 +61,22 @@
 
   /* --- Bandeau --- */
   const echap = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* --- Mouvements d'effectif DÉTECTÉS par le robot (transactions.json) : comparaison de l'effectif NHL d'un jour à l'autre ---
+     transactions() lit le fichier (null si absent) ; sectionMouvements(T, liste, eq) donne la section HTML (eq = équipe vue, sinon fiche joueur). */
+  window.transactions = () => fetch('transactions.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+  window.sectionMouvements = (T, liste, eq) => {
+    if (!T) return '';
+    const jour = d => new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+    const lien = ab => `<a href="equipe.html?eq=${encodeURIComponent(ab)}">${echap(ab)}</a>`;
+    const quoi = m => m.type === 'transfert' ? (eq && m.vers === eq ? `<span class="badge">⇄ arrivé de ${lien(m.de)}</span>` : eq ? `<span class="badge">⇄ parti chez ${lien(m.vers)}</span>` : `<span class="badge">⇄ ${lien(m.de)} → ${lien(m.vers)}</span>`)
+      : m.type === 'arrivee' ? `<span class="badge">＋ ajouté à l'effectif${eq ? '' : ' de ' + lien(m.vers)}</span>` : `<span class="badge">− retiré de l'effectif${eq ? '' : ' de ' + lien(m.de)}</span>`;
+    const lignes = liste.slice(0, 20).map(m => `<li${eq ? '' : ' class="sans-nom"'}><span class="date">${jour(m.d)}</span>${eq ? `<span><a href="joueur.html?id=${encodeURIComponent(m.pid)}"><b>${echap(m.nom)}</b></a> <small>${echap(m.pos || '')}</small></span>` : ''}${quoi(m)}</li>`).join('');
+    return `<section class="mouvements"><h2>Mouvements d'effectif détectés</h2>` +
+      (liste.length ? `<ul>${lignes}</ul>` : `<p class="note">Aucun mouvement détecté depuis le début du suivi (${jour(T.debut || T.jour)}).</p>`) +
+      `<p class="note">Détection automatique, pas une liste officielle : le robot compare chaque jour l'effectif NHL de chaque équipe avec celui de la veille. Un « retrait » peut être un envoi en ligue mineure, une longue blessure ou un échange. ` +
+      `Blessures : aucune source officielle et gratuite connue, donc rien n'est affiché. Suivi depuis le ${jour(T.debut || T.jour)}, 60 derniers jours.</p></section>`;
+  };
+
   window.bandeau = (type, texte) => `<div class="bandeau ${type || ''}" role="${type === 'erreur' ? 'alert' : 'status'}">${echap(texte)}</div>`;
 
   /* --- Navigation principale ---

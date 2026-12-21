@@ -6,7 +6,7 @@
 4. Règle les pronos des jours passés en lisant les feuilles de match (boxscore).
 """
 import json, math, os, sys, time, unicodedata, urllib.parse, urllib.request
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 API = "https://api-web.nhle.com/v1"
@@ -223,6 +223,67 @@ def ligue(equipes, jour, vieux):
     return out
 
 
+MOUV_JOURS = 60      # mouvements gardés dans transactions.json : 60 derniers jours
+MOUV_MAX_EQUIPE = 8  # plus de 8 changements dans une équipe en un jour = réponse douteuse de l'API : on ignore l'équipe ce jour-là
+
+
+def effectifs(equipes, jour, vieux):
+    """Mouvements d'effectif DÉTECTÉS (pas une liste officielle) : une fois par jour, effectif actuel des 32 équipes
+    (/roster/{EQ}/current, 32 appels gratuits) comparé à celui de la veille.
+    - un joueur qui quitte l'équipe A et apparaît chez B le même jour : « transfert » A → B ;
+    - un joueur qui apparaît seulement : « arrivée » (rappel de la ligue mineure, signature, retour…) ;
+    - un joueur qui disparaît seulement : « départ » (envoi en ligue mineure, longue blessure, échange…).
+    Le premier jour (ou pour une équipe sans relevé de la veille) sert de point de départ : aucun mouvement.
+    Une équipe dont l'effectif n'a pas pu être lu garde son ancien relevé, sans mouvement inventé.
+    Le jour n'est noté comme fait (jour) que si au moins 30 équipes ont été lues : sinon on réessaie au passage suivant
+    (les équipes déjà relues ce jour-là ne donnent plus de mouvement, rien n'est compté deux fois).
+    Fichier séparé de data.json : {jour, debut (premier relevé), effectifs: {EQ: {id: [nom, poste, numéro]}}, mouvements: [...]}."""
+    if vieux.get("jour") == jour:
+        return None  # déjà fait aujourd'hui : rien à réécrire
+    avant = vieux.get("effectifs") or {}
+    apres, lus, echecs = dict(avant), [], 0
+    for ab in equipes:
+        if echecs >= 3:  # API en panne : on n'insiste pas
+            break
+        try:
+            r = get(f"/roster/{ab}/current")
+            ro = {str(p["id"]): [p["firstName"]["default"][0] + ". " + p["lastName"]["default"], p.get("positionCode"), p.get("sweaterNumber")]
+                  for k in ("forwards", "defensemen", "goalies") for p in r.get(k, [])}
+        except Exception as e:
+            print("effectif indisponible", ab, e)
+            echecs += 1
+            continue
+        if len(ro) < 15:  # réponse incomplète : on ne s'en sert pas
+            print("effectif incomplet ignoré", ab, len(ro))
+            continue
+        apres[ab] = ro
+        lus.append(ab)
+    partis, arrives = {}, {}
+    for ab in lus:
+        if ab not in avant:
+            continue
+        a, b = set(avant[ab]), set(apres[ab])
+        if len(a ^ b) > MOUV_MAX_EQUIPE:
+            print("trop de changements, ignorés", ab, len(a ^ b))
+            continue
+        for i in a - b:
+            partis[i] = (ab, avant[ab][i])
+        for i in b - a:
+            arrives[i] = (ab, apres[ab][i])
+    nouveaux = []
+    for i in sorted(set(partis) | set(arrives)):
+        de, vers = partis.get(i), arrives.get(i)
+        nom, poste = (vers or de)[1][0], (vers or de)[1][1]
+        nouveaux.append({"d": jour, "pid": int(i), "nom": nom, "pos": poste, "de": de[0] if de else None, "vers": vers[0] if vers else None,
+                         "type": "transfert" if de and vers else "arrivee" if vers else "depart"})
+    if not lus:
+        return None  # rien lu (API en panne) : on garde le fichier tel quel et on réessaiera
+    limite = (date.fromisoformat(jour) - timedelta(days=MOUV_JOURS)).isoformat()
+    anciens = [m for m in vieux.get("mouvements") or [] if m["d"] >= limite]
+    return {"jour": jour if len(lus) >= len(equipes) - 2 else vieux.get("jour"), "debut": vieux.get("debut") or jour,
+            "effectifs": apres, "mouvements": nouveaux + anciens}
+
+
 def main():
     maintenant = datetime.now(ZoneInfo("UTC"))
     jour = datetime.now(ZoneInfo("America/New_York")).date()
@@ -276,6 +337,14 @@ def main():
                           jour.isoformat(), ancien.get("der") or {})
 
     lg_data = ligue(sorted(teams), jour.isoformat(), ancien.get("ligue") or {})
+    try:  # mouvements d'effectif détectés (page équipe et page joueur) : indépendants des pronos, une panne ne bloque rien
+        tr = effectifs(sorted(teams), jour.isoformat(), lire("transactions.json", {}))
+        if tr:
+            ecrire("transactions.json", tr)
+            print(f"effectifs : {len(tr['effectifs'])} équipes, {sum(m['d'] == jour.isoformat() for m in tr['mouvements'])} mouvements détectés aujourd'hui"
+                  + ("" if tr["jour"] == jour.isoformat() else " (incomplet : nouvel essai au prochain passage)"))
+    except Exception as e:
+        print("mouvements d'effectif indisponibles", e)
 
     jour_games = [dict(g, hn=teams[g["h"]]["n"]) for d in days if d["date"] == jour.isoformat() for g in d["games"]]
     odds = {k: v for k, v in (ancien.get("odds") or {}).items() if k in ids}

@@ -237,10 +237,10 @@ function vueFF(j, tous, forme) {
 /* ---------------------------------------------------------------- assemblage */
 let donnees = null;
 function rendre() {
-  const { T, j, S, R, tous, forme } = donnees;
+  const { T, j, S, R, tous, forme, TR } = donnees;
   fond = couleur('--card');
   rendreTete(T);
-  $('contenu').innerHTML = st.vue === 'resume' ? vueResume(T, j, forme[EQ]) : st.vue === 'calendrier' ? vueCalendrier(j) : st.vue === 'joueurs' ? vueJoueurs(S, R) : vueFF(j, tous, forme);
+  $('contenu').innerHTML = st.vue === 'resume' ? vueResume(T, j, forme[EQ]) + sectionMouvements(TR, (TR?.mouvements || []).filter(m => m.de === EQ || m.vers === EQ), EQ) : st.vue === 'calendrier' ? vueCalendrier(j) : st.vue === 'joueurs' ? vueJoueurs(S, R) : vueFF(j, tous, forme);
   for (const t of document.querySelectorAll('table.joueurs')) rendreTriable(t);
   if (st.vue === 'resume') graphes(j);
 }
@@ -251,6 +251,7 @@ const depuisRobot = (ab, t) => ({ ab, nom: t.n, ...t });
 
 async function charger() {
   if (!/^[A-Z]{3}$/.test(EQ)) { $('titre').textContent = 'Équipe introuvable'; $('etat').innerHTML = bandeau('erreur', 'Adresse incomplète : choisis une équipe depuis les classements.'); return; }
+  const pTR = transactions();
   let D = null; try { D = await robot(); } catch {}
   const forme = D?.ligue?.forme || {};
   let message = '';
@@ -259,13 +260,13 @@ async function charger() {
     const [s, cal, S, R] = await Promise.all([nhl('standings/now'), nhl(`club-schedule-season/${EQ}/now`), nhl(`club-stats/${EQ}/now`).catch(() => null), nhl(`roster/${EQ}/current`).catch(() => null)]);
     const tous = Object.fromEntries(s.standings.map(depuisAPI).map(x => [x.ab, x]));
     if (!tous[EQ]) throw new Error('équipe inconnue');
-    donnees = { T: tous[EQ], j: matchs(cal), S, R, tous, forme };
+    donnees = { T: tous[EQ], j: matchs(cal), S, R, tous, forme, TR: await pTR };
     $('stamp').textContent = `Source : API NHL (via relais) · relevé à ${maintenantParis()} (heure de Paris).` + (forme[EQ] ? ` Forme : robot, ${D.updated}.` : '');
   } catch (e) {
     const t = D?.teams?.[EQ];
     if (!t) { $('titre').textContent = 'Équipe introuvable'; $('etat').innerHTML = bandeau('erreur', directDisponible() ? 'Équipe inconnue ou données indisponibles pour le moment. Réessaie plus tard.' : 'Équipe inconnue.'); return; }
     const tous = Object.fromEntries(Object.entries(D.teams).map(([ab, x]) => [ab, depuisRobot(ab, x)]));
-    donnees = { T: tous[EQ], j: [], S: null, R: null, tous, forme };
+    donnees = { T: tous[EQ], j: [], S: null, R: null, tous, forme, TR: await pTR };
     message = bandeau(directDisponible() ? 'alerte' : '', `Direct indisponible : bilan au dernier passage du robot (${D.updated}). Calendrier, joueurs et face-à-face reviendront avec le direct.`);
     $('stamp').textContent = `Source : robot (API NHL) · mis à jour le ${D.updated} (heure de Paris).`;
   }

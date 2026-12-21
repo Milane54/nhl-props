@@ -353,8 +353,9 @@ function sectionCompo(d, g) {
   const commence = !A_VENIR.includes(g.st), pb = d.B?.playerByGameStats, sc = d.R?.gameInfo;
   if (!d.L) return '';
   const colonne = (e, k) => {
-    const c = COMPO[e.ab], cote = k === 'a' ? 'awayTeam' : 'homeTeam', ecartes = (sc?.[cote]?.scratches || []).map(x => x.default);
-    const estEcarte = p => ecartes.includes(p.lastName?.default);
+    const c = COMPO[e.ab], cote = k === 'a' ? 'awayTeam' : 'homeTeam'; // écartés, deux formats selon le moment : {default: 'Nom'} ou {id, firstName, lastName}
+    const brut = sc?.[cote]?.scratches || [], ecartes = brut.map(x => x.lastName ? `${x.firstName?.default?.[0] || ''}. ${x.lastName.default}` : x.default);
+    const estEcarte = p => brut.some(x => x.id ? x.id === p.id : x.default === p.lastName?.default);
     const ligne = (num, nom, pos, extra) => `<li><span class="num">${num != null ? '#' + esc(num) : ''}</span><b>${esc(nom)}</b><span class="pos">${esc(POSTES[pos] || pos || '')}</span>${extra || ''}</li>`;
     let corps = '', source = '';
     if (commence && pb?.[cote]) {
@@ -366,7 +367,7 @@ function sectionCompo(d, g) {
       if (horsFeuille.length || ecartes.length)
         corps += `<h4>Pas alignés ce soir</h4><ul>` + (horsFeuille.length ? horsFeuille.map(p => ligne(p.sweaterNumber, nomCourt(p), p.positionCode, estEcarte(p) ? ' <span class="badge absent">écarté</span>' : ' <span class="badge absent">absent</span>')).join('')
           : ecartes.map(n => ligne(null, n, '', ' <span class="badge absent">écarté</span>')).join('')) + '</ul>';
-      source = 'Composition officielle : feuille de match NHL.' + (c ? ' « Absent » = dans l\'effectif mais pas sur la feuille (blessure, choix de l\'entraîneur…).' : '');
+      source = 'Composition officielle : feuille de match NHL. « Écarté » = sur la liste NHL des joueurs non alignés (blessure ou choix de l\'entraîneur).' + (c ? ' « Absent » = dans l\'effectif, ni aligné ni sur cette liste (souvent blessé de longue durée).' : '');
     } else if (c) {
       const al = alertes(g), surv = [...c.ro.forwards, ...c.ro.defensemen, ...c.ro.goalies].filter(p => typeof al[p.id] === 'string' || estEcarte(p));
       const drap = p => (estEcarte(p) ? ' <span class="badge absent">écarté ce soir</span>' : '') + (typeof al[p.id] === 'string' ? ` <span class="badge alerte">⚠️ ${esc(al[p.id])}</span>` : '') + (c.der?.gardien === p.id ? ' <span class="badge">gardien du dernier match</span>' : '');

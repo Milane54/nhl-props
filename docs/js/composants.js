@@ -5,7 +5,7 @@
    - <nav id="nav" data-page="props"></nav> : barre de navigation principale (remplie automatiquement). */
 (() => {
   /* --- Tableau triable ---
-     Chaque <th> devient un bouton. Valeur de tri d'une cellule : data-v si présent, sinon son texte.
+     Chaque <th> devient un bouton. Valeur de tri d'une cellule : data-v si présent, sinon son texte. data-v="" (donnée manquante) reste toujours en bas.
      Nombres triés comme des nombres, le reste par ordre alphabétique français. */
   window.rendreTriable = table => {
     const ths = [...table.tHead.rows[0].cells];
@@ -18,6 +18,7 @@
         const val = tr => { const c = tr.cells[i]; return c?.dataset.v ?? c?.textContent.trim() ?? ''; };
         const rows = [...table.tBodies[0].rows].sort((x, y) => {
           const a = val(x), b = val(y), na = parseFloat(a), nb = parseFloat(b);
+          if ((a === '') !== (b === '')) return a === '' ? 1 : -1;   // case vide (data-v="") : toujours en bas
           const r = !isNaN(na) && !isNaN(nb) ? na - nb : a.localeCompare(b, 'fr');
           return desc ? -r : r;
         });

@@ -39,7 +39,9 @@ section > h2{font-size:26px;margin:0 0 10px}
 #t-modele small .eqtag{font-size:13px;margin-top:2px}
 #t-modele small{display:block}
 #t-modele .mob{display:none;color:var(--mute);margin-top:3px;white-space:nowrap}
-@media (max-width:560px){#t-modele th:nth-child(3),#t-modele td:nth-child(3){display:none}#t-modele .mob{display:block}#t-modele td,#t-modele th{padding:10px 8px}}
+#t-modele td:last-child .mob{white-space:normal;font-size:13px}
+#t-modele abbr{text-decoration:none}
+@media (max-width:560px){#t-modele th:nth-child(n+3):not(:last-child),#t-modele td:nth-child(n+3):not(:last-child){display:none}#t-modele .mob{display:block}#t-modele td,#t-modele th{padding:10px 8px}}
 @media (max-width:360px){#t-modele td,#t-modele th{padding:10px 5px}#t-modele .badge{padding-inline:6px}}
 .eqtag{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-family:var(--f-titre);font-size:15px;margin-right:6px;white-space:nowrap}
 .fil .marque{font-family:var(--f-titre);font-weight:700;font-size:18px;margin-left:6px}
@@ -251,25 +253,29 @@ function sectionModele(d, g, D) {
   for (const r of d.P?.rosterSpots || []) noms[r.playerId] = [`${r.firstName?.default?.[0]}. ${r.lastName?.default}`, r.teamId === d.P.homeTeam?.id ? g.h.ab : g.a.ab];
   // Réel : feuille de match en direct, sinon résultat enregistré par le robot
   const reel = {};
-  for (const c of ['awayTeam', 'homeTeam']) for (const grp of ['forwards', 'defense']) for (const p of d.B?.playerByGameStats?.[c]?.[grp] || []) reel[p.playerId] = [p.goals || 0, p.assists || 0];
+  for (const c of ['awayTeam', 'homeTeam']) for (const grp of ['forwards', 'defense']) for (const p of d.B?.playerByGameStats?.[c]?.[grp] || []) reel[p.playerId] = [p.goals || 0, p.assists || 0, p.sog ?? null, p.toi || null];
   const rr = D.res?.[String(id)]?.pl;
   if (!Object.keys(reel).length && rr) for (const [k, v] of Object.entries(rr)) reel[k] = v;
+  const feuille = Object.keys(reel).length > 0 && !!d.B;   // feuille de match en direct disponible (sinon : résultat du robot, sans tirs ni temps)
+  const sec = t => t ? +t.split(':')[0] * 60 + +t.split(':')[1] : -1;
   const k = { g: 0, a: 1, p: 2 }[st.m], fini = FINI.includes(g.st), commence = !A_VENIR.includes(g.st);
   const toutes = Object.entries(pre).map(([pid, pr]) => ({ pid, p: pr[k], n: noms[pid] || ['#' + pid, ''] })).filter(x => !st.eqMod || x.n[1] === st.eqMod).sort((x, y) => y.p - x.p).map(x => {
     const r = reel[x.pid];
     let cell = '<span class="badge attente">⏳ à venir</span>', v = -1;
     if (r) { const n = st.m === 'g' ? r[0] : st.m === 'a' ? r[1] : r[0] + r[1]; v = n;
       cell = n ? `<span class="badge reussi">✓ ${n}</span>` : fini ? '<span class="badge rate">✗ 0</span>' : '<span class="badge attente">0 en cours</span>'; }
-    else if (fini) { cell = '<span class="badge absent">absent</span>'; v = -2; }
+    else if (fini || (commence && feuille)) { cell = '<span class="badge absent">absent</span>'; v = -2; }
     else if (commence) cell = '<span class="badge attente">⏳ en cours</span>';
-    return `<tr><td><b>${esc(x.n[0])}</b>${x.n[1] ? `<small>${etiquette(x.n[1], x.n[1] === g.a.ab ? st.c.a : st.c.h)}</small>` : ''}</td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span><small class="mob">cote ${(1 / x.p).toFixed(2)}</small></td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td><td data-v="${v}">${cell}</td></tr>`;
+    return `<tr><td><b>${esc(x.n[0])}</b>${x.n[1] ? `<small>${etiquette(x.n[1], x.n[1] === g.a.ab ? st.c.a : st.c.h)}</small>` : ''}</td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span><small class="mob">cote ${(1 / x.p).toFixed(2)}</small></td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td>` +
+      `<td data-v="${r ? r[0] : ''}">${r ? r[0] : '–'}</td><td data-v="${r ? r[1] : ''}">${r ? r[1] : '–'}</td><td data-v="${r?.[2] ?? ''}">${r?.[2] ?? '–'}</td><td data-v="${r?.[3] ? sec(r[3]) : ''}">${esc(r?.[3] || '–')}</td>` +
+      `<td data-v="${v}">${cell}${r ? `<small class="mob">${r[0]} B · ${r[1]} A${r[2] != null ? ` · ${r[2]} tir${r[2] > 1 ? 's' : ''}` : ''}${r[3] ? ` · ${esc(r[3])}` : ''}</small>` : ''}</td></tr>`;
   });
   const lignes = (st.tout ? toutes : toutes.slice(0, 15)).join('');
   const plus = toutes.length > 15 ? `<button class="bouton discret" id="tout" type="button" style="margin-top:10px">${st.tout ? 'Voir les 15 premiers' : `Voir les ${toutes.length} joueurs`}</button>` : '';
   const L = { g: 'but', a: 'passe', p: 'point' }[st.m];
-  return `<section><h2>Probas du modèle et résultat réel</h2><p class="note" style="margin:-4px 0 10px">Probas de ${L} calculées par le robot ${commence ? 'avant le coup d\'envoi (figées)' : '(figées au coup d\'envoi)'} ; « réel » = nombre de ${L}s marqués dans ce match.</p>` +
+  return `<section><h2>Probas du modèle et résultat réel</h2><p class="note" style="margin:-4px 0 10px">Probas de ${L} calculées par le robot ${commence ? 'avant le coup d\'envoi (figées)' : '(figées au coup d\'envoi)'} ; « réel » = nombre de ${L}s marqués dans ce match. B = buts, A = passes, tirs cadrés, temps de glace (min:s).</p>` +
     `<div class="onglets" id="marche" role="tablist" style="margin-bottom:10px">${[['g', 'But'], ['a', 'Passe'], ['p', 'Point']].map(([m, l]) => `<button role="tab" data-m="${m}" aria-selected="${st.m === m}">${l}</button>`).join('')}</div>${choixEquipe('eqMod', st.eqMod, g)}` +
-    `<div class="scroll"><table class="tableau" id="t-modele"><thead><tr><th>Joueur</th><th>Proba ${L}</th><th>Cote juste</th><th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}</section>`;
+    `<div class="scroll"><table class="tableau" id="t-modele"><thead><tr><th>Joueur</th><th>Proba ${L}</th><th>Cote juste</th><th><abbr title="Buts">B</abbr></th><th><abbr title="Passes">A</abbr></th><th>Tirs</th><th><abbr title="Temps de glace">Temps</abbr></th><th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}</section>`;
 }
 
 function sectionAvant(g, D) {
@@ -302,7 +308,13 @@ function rendre() {
   $('contenu').innerHTML = (commence ? sectionPeriodes(d, g) + `<div class="duo">${sectionCarte(d, g)}${sectionStats(d, g)}</div>` + `<div class="duo">${sectionFil(d, g)}<div>${sectionGardiens(d, g)}</div></div>` : sectionAvant(g, D)) +
     sectionModele(d, g, D);
   $('contenu').style.display = 'grid'; $('contenu').style.gap = '24px';
-  const t = $('t-modele'); if (t) rendreTriable(t);
+  const t = $('t-modele');
+  if (t) { // tri choisi gardé d'un rafraîchissement à l'autre (toutes les 30 s en direct)
+    rendreTriable(t);
+    const th = st.tri && t.tHead.rows[0].cells[st.tri[0]];
+    if (th) { th.firstChild.click(); if (!st.tri[1]) th.firstChild.click(); }
+    t.tHead.addEventListener('click', e => { const c = e.target.closest('th'); if (c) st.tri = [c.cellIndex, c.getAttribute('aria-sort') === 'descending']; });
+  }
   if ($('g-tirs')) dessinerTirs(d, g);
 }
 let graphe;

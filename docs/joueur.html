@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fiche joueur NHL</title>
+<meta name="description" content="Fiche joueur NHL : stats de la saison et de la carrière, 10 derniers matchs, probas du modèle et historique des pronos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
+<script src="js/theme.js"></script>
+<script src="js/equipes.js"></script>
+<script src="js/composants.js"></script>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/vendor/chart.umd.min.js" defer></script>
+<style>
+/* Mise en page de la fiche joueur (couleurs : uniquement les variables de css/theme.css et les couleurs d'équipes) */
+header .wrap{padding-block:16px 20px}
+header .haut{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header .retour{color:var(--blue);font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+header .id{display:flex;align-items:center;gap:14px;margin-top:6px}
+header .photo{width:72px;height:72px;border-radius:999px;background:var(--card-2);border:1px solid var(--line);object-fit:cover;flex:none}
+header h1{font-size:clamp(30px,7vw,48px);margin:0;line-height:1.05}
+header h1 .num{color:var(--mute);margin-right:8px}
+header .sous{color:var(--mute);font-size:15px;margin:6px 0 0}
+header .sous a{color:var(--blue);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+main{padding-block:16px 32px;display:grid;gap:24px}
+section > h2{font-size:26px;margin:0 0 10px}
+.duo{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));align-items:start}
+.kpi .num{font-family:var(--f-titre);font-weight:700}
+.graph{background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:12px;height:260px}
+.t td:first-child,.t th:first-child{text-align:left}
+.t td{white-space:nowrap}
+.t td:first-child{white-space:normal}
+.t small{display:block;color:var(--mute);font-size:13px}
+.t .mob{display:none}
+.t abbr{text-decoration:none}
+.t tr.total td{font-weight:700;border-top:2px solid var(--line)}
+.t a{color:inherit;text-decoration:none}
+.t a:hover b{color:var(--blue);text-decoration:underline}
+@media (max-width:640px){
+  .t th.d,.t td.d{display:none}
+  .t .mob{display:block}
+  .t td,.t th{padding:10px 8px}
+}
+.probas{display:grid;gap:12px}
+.probas .carte h3{margin:0 0 10px;font-size:20px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.probas .carte h3 a{color:inherit;text-decoration:none}
+.probas .carte h3 small{font-family:var(--f-texte);font-weight:400;font-size:14px;color:var(--mute)}
+.marches{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.marches div{background:var(--card-2);border-radius:var(--r-bouton);padding:10px;display:grid;gap:4px;justify-items:start}
+.marches small{color:var(--mute);font-size:13px}
+.marches .proba{font-size:20px}
+</style>
+</head>
+<body>
+<nav id="nav" data-page="leaders"></nav>
+<header class="inverse"><div class="wrap">
+  <div class="haut"><a class="retour" href="leaders.html" onclick="if(history.length>1){history.back();return false}">← Retour</a><button class="bouton-theme" type="button">Thème</button></div>
+  <div class="id" id="id"><span class="squelette" style="height:48px;width:70%"></span></div>
+  <p class="sous" id="sous"></p>
+</div></header>
+<main class="wrap">
+  <div id="etat" aria-live="polite"></div>
+  <div id="contenu" style="display:grid;gap:24px"></div>
+  <p class="note" id="stamp"></p>
+</main>
+<footer class="pied">18+ · cotes à titre informatif · jouer comporte des risques</footer>
+<script>
+{
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nb = (x, d = 0) => Number(x).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (x, d = 1) => x == null ? '–' : nb(x * 100, d) + ' %';
+const ID = new URLSearchParams(location.search).get('id') || '';
+const POSTES = { C: 'centre', L: 'ailier gauche', R: 'ailier droit', D: 'défenseur', G: 'gardien' };
+const MARCHES = [['g', 'But', 0], ['a', 'Passe', 1], ['p', 'Point', 2]];
+const saison = s => `${String(s).slice(0, 4)}-${String(s).slice(6)}`;
+const jourCourt = d => new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const sec = t => t ? +t.split(':')[0] * 60 + +t.split(':')[1] : 0;
+// Même clé de nom que le robot (cle() de update.py) : « C. McDavid » → « c mcdavid »
+const cle = n => { const p = n.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\./g, ' ').split(/\s+/).filter(Boolean); return p.length > 1 ? p[0][0] + ' ' + p.slice(1).join(' ') : p.join(''); };
+let fond;
+const coul = ab => couleursMatch(ab, ab, fond).h;
+const tag = ab => `<a href="equipe.html?eq=${encodeURIComponent(ab)}" style="display:inline-flex;align-items:center;gap:5px;color:inherit;text-decoration:none">${pastilleEquipe(ab, coul(ab))}<b>${esc(ab)}</b></a>`;
+const kpi = (v, l, cls = '') => `<div class="kpi"><span class="num ${cls}">${v}</span><small>${l}</small></div>`;
+
+/* ---------------------------------------------------------------- en-tête */
+function rendreTete(J) {
+  const age = J.naissance ? Math.floor((Date.now() - new Date(J.naissance + 'T12:00:00Z')) / 31557600000) : null;
+  $('id').innerHTML = (J.photo ? `<img class="photo" src="${esc(J.photo)}" alt="" width="72" height="72" loading="lazy" onerror="this.remove()">` : '') +
+    `<h1>${J.num != null ? `<span class="num">#${esc(J.num)}</span>` : ''}${esc(J.nom)}</h1>`;
+  const c = J.eq ? couleursMatch(J.eq, J.eq, couleur('--bg', document.querySelector('header'))).h : null;
+  $('sous').innerHTML = [J.eq ? `<a href="equipe.html?eq=${encodeURIComponent(J.eq)}">${pastilleEquipe(J.eq, c)}${esc(J.equipe || J.eq)}</a>` : '', esc(POSTES[J.poste] || J.poste || ''),
+    age ? `${age} ans` : '', J.taille ? `${J.taille} cm, ${J.poids} kg` : '', J.tir ? (J.poste === 'G' ? 'attrape ' : 'tire ') + (J.tir === 'L' ? 'à gauche' : 'à droite') : '',
+    J.lieu ? `né à ${esc(J.lieu)}` : '', J.repechage ? `repêché en ${J.repechage.year} (${J.repechage.overallPick}<sup>e</sup>, ${esc(J.repechage.teamAbbrev)})` : ''].filter(Boolean).join(' · ');
+  document.title = `${J.nom} · Fiche joueur`;
+}
+
+/* ---------------------------------------------------------------- probas du modèle (robot) */
+function sectionProbas(D, J) {
+  if (!D?.pre) return '';
+  const jeux = [...(D.days || [])].flatMap(d => d.games.map(g => ({ ...g, jour: d.date }))).filter(g => D.pre[String(g.id)]?.[ID]);
+  if (!jeux.length) return `<section><h2>Probas du modèle</h2><p class="note">${J.poste === 'G' ? 'Le modèle ne calcule pas de probas pour les gardiens.' : 'Pas de match aujourd\'hui ni demain avec des probas calculées pour ce joueur.'}</p></section>`;
+  const cartes = jeux.map(g => {
+    const pr = D.pre[String(g.id)][ID], dom = g.h === J.eq, adv = dom ? g.a : g.h, o = D.odds?.[String(g.id)]?.[cle(J.nomCourt)];
+    const commence = !['FUT', 'PRE'].includes(g.st);
+    const cases = MARCHES.map(([m, l, i]) => {
+      let marche = '';
+      if (m === 'g' && o) {
+        const ecart = pr[0] - o[1];
+        marche = `<small>cote US ${nb(o[0], 2)} · marché ${pct(o[1], 0)}</small>` + (ecart >= .05 ? '<span class="badge valeur">valeur</span>' : '');
+      }
+      return `<div><small>${l}</small><span class="proba ${classeProba(pr[i])}">${pct(pr[i], 0)}</span><small>cote juste ${nb(1 / pr[i], 2)}</small>${marche}</div>`;
+    }).join('');
+    return `<div class="carte"><h3><a href="match.html?id=${g.id}">${dom ? 'vs' : '@'} ${tag(adv)}</a><small>${jourCourt(g.jour)} · ${heureParis(g.t)}${commence ? ' · probas figées au coup d\'envoi' : ''}</small></h3><div class="marches">${cases}</div></div>`;
+  }).join('');
+  return `<section><h2>Probas du modèle</h2><div class="probas">${cartes}</div><p class="note">Calculées par le robot avant le match (cote juste = 1 / proba). Cote US = meilleure cote d'un bookmaker américain (pas accessible depuis la France) ; « valeur » = modèle au moins 5 points au-dessus du marché.</p></section>`;
+}
+
+/* ---------------------------------------------------------------- saison en cours */
+function sectionSaison(J) {
+  const s = J.saison; if (!s) return '';
+  if (J.poste === 'G') return `<section><h2>Saison ${J.saisonLib || ''}</h2><div class="kpis">${kpi(s.gamesPlayed, 'matchs')}${kpi(`${s.wins}-${s.losses}-${s.otLosses}`, 'V-D-DP')}${kpi(pct(s.savePctg), '% d\'arrêts')}${kpi(nb(s.goalsAgainstAvg, 2), 'buts accordés / match')}${kpi(s.shutouts ?? 0, 'blanchissages')}</div></section>`;
+  return `<section><h2>Saison ${J.saisonLib || ''}</h2><div class="kpis">${kpi(s.gamesPlayed, 'matchs')}${kpi(s.goals, 'buts')}${kpi(s.assists, 'passes')}${kpi(s.points, 'points')}` +
+    `${s.gamesPlayed ? kpi(nb(s.points / s.gamesPlayed, 2), 'points / match') : ''}${s.shots != null ? kpi(s.shots, 'tirs') : ''}${s.shootingPctg != null ? kpi(pct(s.shootingPctg), '% de réussite au tir') : ''}` +
+    `${s.avgToi ? kpi(esc(s.avgToi), 'temps de glace / match') : ''}${s.powerPlayPoints != null ? kpi(s.powerPlayPoints, 'points en supériorité') : s.powerPlayGoals != null ? kpi(s.powerPlayGoals, 'buts en supériorité') : ''}` +
+    `${s.plusMinus != null ? kpi((s.plusMinus > 0 ? '+' : '') + s.plusMinus, 'plus / moins', s.plusMinus > 0 ? 'positif' : s.plusMinus < 0 ? 'negatif' : '') : ''}</div></section>`;
+}
+
+/* ---------------------------------------------------------------- 10 derniers matchs */
+function sectionDerniers(J) {
+  const l = (J.log || []).slice(0, 10);
+  if (!l.length) return J.log ? '<section><h2>10 derniers matchs</h2><p class="note">Aucun match joué cette saison.</p></section>' : '';
+  const G = J.poste === 'G';
+  const tete = G ? '<th>Match</th><th>Décision</th><th>% arrêts</th><th class="d">Tirs reçus</th><th><abbr title="Buts accordés">Buts acc.</abbr></th><th class="d">Temps</th>'
+    : '<th>Match</th><th><abbr title="Buts">B</abbr></th><th><abbr title="Passes">A</abbr></th><th><abbr title="Points">Pts</abbr></th><th class="d">Tirs</th><th class="d">+/-</th><th class="d"><abbr title="Temps de glace">Temps</abbr></th>';
+  const DEC = { W: ['reussi', 'V'], L: ['rate', 'D'], O: ['absent', 'DP'] };
+  const lignes = l.map(m => {
+    const match = `<a href="match.html?id=${m.gameId}"><b>${m.homeRoadFlag === 'H' ? 'vs' : '@'} ${esc(m.opponentAbbrev)}</b></a><small>${jourCourt(m.gameDate)}<span class="mob" style="display:inline"> · ${G ? `${m.shotsAgainst ?? '–'} tirs` : `${m.shots} tirs`} · ${esc(m.toi)}</span></small>`;
+    if (G) { const d = DEC[m.decision]; return `<tr><td>${match}</td><td>${d ? `<span class="badge ${d[0]}">${d[1]}</span>` : '–'}</td><td data-v="${m.savePctg ?? ''}">${pct(m.savePctg)}</td><td class="d">${m.shotsAgainst ?? '–'}</td><td>${m.goalsAgainst ?? '–'}</td><td class="d" data-v="${sec(m.toi)}">${esc(m.toi)}</td></tr>`; }
+    return `<tr><td>${match}</td><td>${m.goals}</td><td>${m.assists}</td><td><b>${m.points}</b></td><td class="d">${m.shots}</td><td class="d" data-v="${m.plusMinus}">${m.plusMinus > 0 ? '+' : ''}${m.plusMinus}</td><td class="d" data-v="${sec(m.toi)}">${esc(m.toi)}</td></tr>`;
+  }).join('');
+  const t = l.reduce((a, m) => ({ g: a.g + (m.goals || 0), a: a.a + (m.assists || 0), s: a.s + (m.shots || 0), sa: a.sa + (m.shotsAgainst || 0), ga: a.ga + (m.goalsAgainst || 0) }), { g: 0, a: 0, s: 0, sa: 0, ga: 0 });
+  const resume = G ? `${l.length} matchs : ${pct(t.sa ? 1 - t.ga / t.sa : null)} d'arrêts, ${nb(t.ga / l.length, 2)} buts accordés par match.`
+    : `${l.length} matchs : ${t.g} buts, ${t.a} passes, ${t.g + t.a} points, ${t.s} tirs. A marqué dans ${l.filter(m => m.goals).length} matchs sur ${l.length}, a eu un point dans ${l.filter(m => m.points).length}.`;
+  return `<section><h2>10 derniers matchs</h2><p class="note" style="margin:-4px 0 10px">${resume}</p><div class="duo"><div class="scroll"><table class="tableau t"><thead><tr>${tete}</tr></thead><tbody>${lignes}</tbody></table></div>` +
+    `<div class="graph"><canvas id="g-der" aria-label="${G ? 'Pourcentage d\'arrêts' : 'Buts et passes'} à chacun des 10 derniers matchs"></canvas></div></div></section>`;
+}
+function graphe(J) {
+  if (!window.Chart || !$('g-der')) return;
+  const l = J.log.slice(0, 10).reverse(), lab = l.map(m => `${m.homeRoadFlag === 'H' ? '' : '@'}${m.opponentAbbrev}`), info = l.map(m => `${jourCourt(m.gameDate)} ${m.homeRoadFlag === 'H' ? 'vs' : '@'} ${m.opponentAbbrev}`);
+  const commun = { maintainAspectRatio: false, plugins: { tooltip: { callbacks: { title: it => info[it[0].dataIndex] } } } };
+  if (J.poste === 'G') return graphique($('g-der'), () => ({
+    type: 'bar', data: { labels: lab, datasets: [{ label: '% d\'arrêts', data: l.map(m => m.savePctg != null ? +(m.savePctg * 100).toFixed(1) : null), backgroundColor: couleur('--blue') }] },
+    options: { ...commun, scales: { y: { min: Math.min(75, Math.floor(Math.min(...l.filter(m => m.savePctg != null).map(m => m.savePctg * 100)) / 5) * 5), max: 100, ticks: { callback: v => v + ' %' } } } },
+  }));
+  graphique($('g-der'), () => ({
+    type: 'bar', data: { labels: lab, datasets: [{ label: 'Buts', data: l.map(m => m.goals), backgroundColor: couleur('--red') }, { label: 'Passes', data: l.map(m => m.assists), backgroundColor: couleur('--blue') }] },
+    options: { ...commun, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1 } } } },
+  }));
+}
+
+/* ---------------------------------------------------------------- saison par saison + carrière */
+function sectionCarriere(J) {
+  const S = (J.saisons || []).filter(s => s.leagueAbbrev === 'NHL' && s.gameTypeId === 2).reverse();
+  if (!S.length) return '';
+  const G = J.poste === 'G', eq = s => s.teamName?.fr || s.teamName?.default || '';
+  const tete = G ? '<th>Saison</th><th>MJ</th><th class="d">V-D-DP</th><th>% arrêts</th><th>Moy.</th><th class="d"><abbr title="Blanchissages">Bl.</abbr></th>'
+    : '<th>Saison</th><th class="d">MJ</th><th>B</th><th>A</th><th>Pts</th><th class="d">Tirs</th><th class="d">+/-</th><th class="d">Temps</th>';
+  const ligne = (lib, sous, s, cls = '') => G
+    ? `<tr class="${cls}"><td><b>${lib}</b><small>${esc(sous)}<span class="mob" style="display:inline">${s.wins != null ? ` · ${s.wins}-${s.losses}-${s.otLosses ?? s.ties ?? 0}` : ''}</span></small></td><td>${s.gamesPlayed}</td><td class="d">${s.wins != null ? `${s.wins}-${s.losses}-${s.otLosses ?? s.ties ?? 0}` : '–'}</td><td data-v="${s.savePctg ?? ''}">${pct(s.savePctg)}</td><td data-v="${s.goalsAgainstAvg ?? ''}">${s.goalsAgainstAvg != null ? nb(s.goalsAgainstAvg, 2) : '–'}</td><td class="d">${s.shutouts ?? '–'}</td></tr>`
+    : `<tr class="${cls}"><td><b>${lib}</b><small>${esc(sous)}<span class="mob" style="display:inline"> · ${s.gamesPlayed} MJ</span></small></td><td class="d">${s.gamesPlayed}</td><td>${s.goals}</td><td>${s.assists}</td><td><b>${s.points}</b></td><td class="d">${s.shots ?? '–'}</td><td class="d" data-v="${s.plusMinus ?? ''}">${s.plusMinus != null ? (s.plusMinus > 0 ? '+' : '') + s.plusMinus : '–'}</td><td class="d">${esc(s.avgToi || '–')}</td></tr>`;
+  const C = J.carriere || {};
+  const lignes = S.map(s => ligne(saison(s.season), eq(s), s)).join('') + (C.regularSeason ? ligne('Carrière', 'saison régulière', C.regularSeason, 'total') : '') + (C.playoffs?.gamesPlayed ? ligne('Séries', 'carrière en séries éliminatoires', C.playoffs) : '');
+  return `<section><h2>Saison par saison</h2><div class="scroll"><table class="tableau t"><thead><tr>${tete}</tr></thead><tbody>${lignes}</tbody></table></div><p class="note">Saison régulière NHL. Une saison peut apparaître deux fois si le joueur a changé d'équipe en cours de route.</p></section>`;
+}
+
+/* ---------------------------------------------------------------- historique des pronos */
+function sectionPronos(P) {
+  const l = (P || []).filter(x => String(x.pid) === ID).sort((a, b) => b.date.localeCompare(a.date) || a.m.localeCompare(b.m));
+  if (!l.length) return '';
+  const L = { g: 'But', a: 'Passe', p: 'Point' };
+  const compte = l.filter(x => !x.late && (x.res === 0 || x.res === 1));
+  const parM = MARCHES.map(([m, lib]) => { const c = compte.filter(x => x.m === m); return c.length ? `${lib} : ${c.filter(x => x.res === 1).length}/${c.length} réussis (proba moyenne ${pct(c.reduce((s, x) => s + x.p, 0) / c.length, 0)})` : ''; }).filter(Boolean);
+  const res = x => x.res === 1 ? '<span class="badge reussi">✓ réussi</span>' : x.res === 0 ? '<span class="badge rate">✗ raté</span>' : x.res === 'absent' ? '<span class="badge absent">absent</span>' : '<span class="badge attente">⏳ en attente</span>';
+  const lignes = l.slice(0, 30).map(x => `<tr><td><a href="match.html?id=${x.game}"><b>${L[x.m]}</b></a><small>${jourCourt(x.date)} · contre ${esc(x.opp)}${x.late ? ' · noté en retard, hors bilan' : ''}</small></td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p, 0)}</span></td><td class="d">${x.odds ? nb(x.odds, 2) : '–'}</td><td>${res(x)}</td></tr>`).join('');
+  return `<section><h2>Pronos du modèle sur ce joueur</h2>` + (parM.length ? `<p class="note" style="margin:-4px 0 10px">${parM.join(' · ')}. Échantillon très petit : à ne pas prendre comme une tendance.</p>` : '') +
+    `<div class="scroll"><table class="tableau t"><thead><tr><th>Prono</th><th>Proba</th><th class="d"><abbr title="Meilleure cote US (but uniquement)">Cote US</abbr></th><th>Résultat</th></tr></thead><tbody>${lignes}</tbody></table></div>` +
+    `<p class="note">Pronos enregistrés automatiquement par le robot avant le match (seuils : but 30 %, passe 35 %, point 55 %). « Absent » et « noté en retard » ne comptent pas.</p></section>`;
+}
+
+/* ---------------------------------------------------------------- assemblage */
+let donnees = null;
+function rendre() {
+  const { J, D, P } = donnees;
+  fond = couleur('--card');
+  rendreTete(J);
+  $('contenu').innerHTML = sectionProbas(D, J) + sectionSaison(J) + sectionDerniers(J) + sectionPronos(P) + sectionCarriere(J);
+  graphe(J);
+}
+function depuisAPI(L, G) {
+  const nom = `${L.firstName?.default} ${L.lastName?.default}`;
+  const cour = (L.seasonTotals || []).filter(s => s.leagueAbbrev === 'NHL' && s.gameTypeId === 2 && s.season === L.featuredStats?.season);
+  let saisonCour = L.featuredStats?.regularSeason?.subSeason;
+  if (saisonCour && cour.length === 1) saisonCour = { ...cour[0], ...saisonCour };   // ajoute le temps de glace moyen
+  return { nom, nomCourt: `${L.firstName?.default?.[0]}. ${L.lastName?.default}`, num: L.sweaterNumber, poste: L.position, eq: L.isActive ? L.currentTeamAbbrev : null,
+    equipe: L.fullTeamName?.fr || L.fullTeamName?.default, photo: L.headshot, naissance: L.birthDate, taille: L.heightInCentimeters, poids: L.weightInKilograms, tir: L.shootsCatches,
+    lieu: [L.birthCity?.default, L.birthCountry].filter(Boolean).join(', '), repechage: L.draftDetails, saison: saisonCour, saisonLib: L.featuredStats ? saison(L.featuredStats.season) : '',
+    saisons: L.seasonTotals, carriere: L.careerTotals, log: G ? G.gameLog : null };
+}
+function depuisRobot(D, P) {
+  for (const [eq, c] of Object.entries(D?.cs || {})) {
+    const x = (c.sk || []).find(r => String(r[9]) === ID);
+    if (x) return { nom: x[0], nomCourt: x[0], poste: x[1], eq, saison: { gamesPlayed: x[2], goals: x[3], assists: x[4], points: x[5], shots: x[6], avgToi: mmss(x[7]), powerPlayGoals: x[8] } };
+  }
+  const pk = (P || []).find(x => String(x.pid) === ID);
+  return pk ? { nom: pk.player, nomCourt: pk.player, eq: pk.team } : null;
+}
+async function charger() {
+  if (!/^\d{7}$/.test(ID)) { $('id').innerHTML = '<h1>Joueur introuvable</h1>'; $('etat').innerHTML = bandeau('erreur', 'Adresse incomplète : choisis un joueur depuis les leaders, une fiche équipe ou une fiche match.'); return; }
+  const [D, P] = await Promise.all([robot().catch(() => null), fetch('picks.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null)]);
+  let J = null, message = '';
+  try {
+    if (!directDisponible()) throw new Error('pas de relais');
+    const [L, G] = await Promise.all([nhl(`player/${ID}/landing`), nhl(`player/${ID}/game-log/now`).catch(() => null)]);
+    J = depuisAPI(L, G);
+    $('stamp').textContent = `Source : API NHL (via relais) · relevé à ${maintenantParis()} (heure de Paris).` + (D ? ` Probas et pronos : robot, ${D.updated}.` : '');
+  } catch {
+    J = depuisRobot(D, P);
+    if (!J) { $('id').innerHTML = '<h1>Joueur introuvable</h1>'; $('etat').innerHTML = bandeau('erreur', directDisponible() ? 'Joueur inconnu ou données indisponibles pour le moment. Réessaie plus tard.' : 'Joueur inconnu.'); return; }
+    message = bandeau(directDisponible() ? 'alerte' : '', `Direct indisponible : stats au dernier passage du robot${D ? ` (${D.updated})` : ''}. Derniers matchs et carrière reviendront avec le direct.`);
+    $('stamp').textContent = `Source : robot (API NHL)${D ? ` · mis à jour le ${D.updated} (heure de Paris)` : ''}.`;
+  }
+  $('etat').innerHTML = message;
+  donnees = { J, D, P };
+  rendre();
+}
+surChangementTheme(() => donnees && rendre());
+addEventListener('DOMContentLoaded', charger);
+}
+</script>
+</body>
+</html>

@@ -4,6 +4,10 @@
    - bandeau(type, texte) : HTML d'un bandeau d'info, d'alerte ou d'erreur.
    - <nav id="nav" data-page="props"></nav> : barre de navigation principale (remplie automatiquement). */
 (() => {
+  /* --- Forme : 'VDP…' → pastilles (V victoire, D défaite, P défaite en prolongation / tirs au but) --- */
+  window.pastillesForme = f => f ? `<span class="forme" aria-label="Forme : ${f.length} derniers matchs, du plus ancien au plus récent">` +
+    [...f].map(c => `<i class="${c === 'V' ? 'v' : c === 'D' ? 'd' : 'p'}" title="${c === 'V' ? 'Victoire' : c === 'D' ? 'Défaite' : 'Défaite en prolongation ou aux tirs au but'}">${c}</i>`).join('') + '</span>' : '';
+
   /* --- Tableau triable ---
      Chaque <th> devient un bouton. Valeur de tri d'une cellule : data-v si présent, sinon son texte. data-v="" (donnée manquante) reste toujours en bas.
      Nombres triés comme des nombres, le reste par ordre alphabétique français. */
@@ -61,7 +65,7 @@
 
   /* --- Navigation principale ---
      Seulement les pages qui existent (Classements, Fiabilité et Plus arriveront avec leurs lots). */
-  const PAGES = [['index.html', 'matchs', 'Matchs', '🏒'], ['props.html', 'props', 'Props', '🎯']];
+  const PAGES = [['index.html', 'matchs', 'Matchs', '🏒'], ['classements.html', 'classements', 'Classements', '📊'], ['leaders.html', 'leaders', 'Leaders', '🏆'], ['props.html', 'props', 'Props', '🎯']];
   document.addEventListener('DOMContentLoaded', () => {
     const nav = document.getElementById('nav');
     if (!nav) return;

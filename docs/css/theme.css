@@ -278,6 +278,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .nav-principale a[aria-current=page] { box-shadow: inset 0 -3px 0 var(--blue); }
 }
 
+/* --- Forme : pastilles V / D / P (du plus ancien au plus récent), toujours avec la lettre --- */
+.forme { display: inline-flex; gap: 3px; vertical-align: middle; }
+.forme i {
+  font-style: normal; width: 18px; height: 18px; border-radius: var(--r-pastille); display: inline-grid; place-items: center;
+  font: 700 11px/1 var(--f-texte); color: var(--on-accent); background: var(--neutral);
+}
+.forme i.v { background: var(--good); }
+.forme i.d { background: var(--bad); }
+
 /* --- Pied de page : avertissement jeu responsable --- */
 .pied { border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; text-align: center; padding: var(--s4); }
 

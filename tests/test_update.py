@@ -138,3 +138,25 @@ U.get = get_der
 setup([]); d, p = run(); assert sum(x["pid"] == cible and x["game"] == 2026020578 for x in p) == n_cible
 U.get = fg
 print("OK absents")
+
+# 6. Ligue (pages Classements et Leaders) : forme sur 10 matchs depuis les vrais calendriers enregistrés, leaders, relecture le même jour
+def get_ligue(path):
+    f = f"{REPO}/tests/fixtures/v1{path.split('?')[0]}.json"
+    if path.startswith("/club-schedule-season/") or "-stats-leaders/" in path:
+        return json.load(open(f))
+    return fg(path)
+U.get = get_ligue
+setup([]); d, p = run(); L = d["ligue"]
+cal = json.load(open(f"{REPO}/tests/fixtures/v1/club-schedule-season/TOR/now.json"))["games"]
+fin = sorted((g for g in cal if g["gameType"] == 2 and g["gameState"] in ("OFF", "FINAL")), key=lambda g: g["startTimeUTC"])[-10:]
+attendu = "".join("V" if (g["homeTeam"] if g["homeTeam"]["abbrev"] == "TOR" else g["awayTeam"])["score"] > (g["awayTeam"] if g["homeTeam"]["abbrev"] == "TOR" else g["homeTeam"])["score"]
+                  else "P" if g["gameOutcome"]["lastPeriodType"] in ("OT", "SO") else "D" for g in fin)
+print("forme TOR", L["forme"]["TOR"], "attendu", attendu, "· équipes", len(L["forme"]), "· leaders", {k: len(v) for k, v in L["leaders"].items()})
+assert L["forme"]["TOR"] == attendu and len(attendu) == 10 and set("".join(L["forme"].values())) <= set("VDP")
+assert set(L["leaders"]) == {"goals", "assists", "points", "wins", "savePctg", "goalsAgainstAverage"} and L["leaders"]["goals"][0][1] == "L. Draisaitl"
+appels = []
+U.get = lambda path: (appels.append(path), get_ligue(path))[1]
+d, p = run()
+assert not any("stats-leaders" in a for a in appels), "relu le même jour"
+U.get = fg
+print("OK ligue")

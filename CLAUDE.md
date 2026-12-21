@@ -16,6 +16,8 @@ Site d'analyse NHL en français (matchs en direct, props joueurs but/passe/point
 scripts/update.py              Collecte API NHL + cotes, calcule le modèle, note et règle les pronos
 docs/index.html                Accueil « Matchs » : hier / aujourd'hui / demain, direct via le relais, secours = data.json
 docs/match.html                Fiche match (?id=…) : score par période, 3 étoiles, tirs au but, filtre par période (carte, comparaison, fil), gardiens, compositions / effectifs avec absents probables, probas figées vs réel + stats du joueur ; secours = data.json
+docs/classements.html         Classements : division, conférence, wild card, ligue + forme sur 10 matchs (direct standings/now, secours = data.json)
+docs/leaders.html              Leaders : top 20 buts, passes, points, victoires, % arrêts, moyenne (data.json → ligue.leaders)
 docs/props.html                Page Props (HTML + mise en page + JS, copie du modèle model()) ; ex-index.html
 docs/js/config.js              PROXY = adresse du relais Cloudflare (vide = pas installé → données du robot)
 docs/js/api.js                 nhl(chemin) via le relais (8 s max), robot() = data.json, jourNHL(), heureParis()
@@ -42,13 +44,14 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
    - `/club-stats/{équipe}/now` → `cs` (patineurs ≥ 5 matchs, gardiens)
    - `/gamecenter/{id}/boxscore` → règlement des pronos terminés
    - `/club-schedule-season/{équipe}/now` + boxscore du match précédent → `der` (filtre des absents, 1 fois par jour)
+   - `/club-schedule-season/{équipe}/now` × 32 + `/skater-stats-leaders` + `/goalie-stats-leaders` → `ligue` (1 fois par jour, arrêt après 3 échecs)
 3. Cotes : The Odds API, marché `player_goal_scorer_anytime`, région `us`, 1 appel par match du jour, une seule fois par match (cache dans `data.json` → `odds`).
    Garde-fous (constantes en tête de `cotes()`) : seulement les matchs pas commencés qui débutent dans moins de 6 h (`FENETRE_COTES`), au plus 2 appels payants par match si les cotes ne sont pas encore publiées (`ESSAIS_MAX`, compteur `oddsTry`), aucun appel sous 15 crédits restants (`RESERVE_CREDITS`). `/events` n'est appelé que s'il reste un match à chercher.
    Conso estimée : ≈ 220 crédits/mois (≈ 7 matchs/jour × 1), pire cas ≈ 460 (2 essais pour chaque match). Clé de correspondance des noms : `cle()` (« C. McDavid » → « c mcdavid »).
 4. L'Action commite `docs/data.json` et `docs/picks.json` (« Données NHL AAAA-MM-JJ ») ; Pages republie `docs/`.
 
 ## Formats
-`data.json` : `{odds, updated, standingsDate, days, veille, teams, cs, pre, res, credits, oddsTry, der}`
+`data.json` : `{odds, updated, standingsDate, days, veille, teams, cs, pre, res, credits, oddsTry, der, ligue}`
 - `days[].games[]` = `{id, t, a, h, st, sa?, sh?}` : `st` état NHL (FUT/PRE à venir, LIVE/CRIT en cours, OFF/FINAL terminé), `sa`/`sh` score extérieur/domicile
 - `veille` = `{date, games}` : matchs du jour NHL précédent (même format que `days[].games[]`, via `/score/{date}`), pour la page Matchs en mode secours. Les `pre`, `res`, `odds` d'hier sont gardés un jour de plus.
 - `pre[gameId][playerId]` = `[P(but), P(passe), P(point)]` figées avant le début du match (plus recalculées ensuite)
@@ -56,6 +59,8 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
 - `credits` = `{left, used, at}` lus dans les en-têtes de The Odds API
 - `oddsTry[gameId]` = nombre d'appels payants déjà faits pour ce match (max 2)
 - `der[EQ]` = `{jour, id, date, pl}` : dernier match terminé de l'équipe avant aujourd'hui et joueurs alignés (`pl`, playerIds), pour les équipes qui jouent aujourd'hui. Calculé une fois par jour (`/club-schedule-season/{EQ}/now` + boxscore, gratuits), relu ensuite.
+- `teams[EQ]` = `{n, gp, gf, ga, w, l, ot, l10}` + depuis le Lot 3a `{div, conf, dseq, cseq, lseq, wc, pts, pp, rw, row, sow, sk, dom, ext}` (rangs, wild card, points, % pts, victoires réglementaires / +prol. / tirs au but, série « W3 », bilans domicile / extérieur « V-D-DP »)
+- `ligue` = `{jour, forme, leaders}`, calculé une fois par jour : `forme[EQ]` = 10 derniers résultats de saison régulière, du plus ancien au plus récent (`V`, `D`, `P` = défaite prol./t.a.b. ; vérifié = bilan l10 officiel pour les 32 équipes le 21/12/2026) ; `leaders[cat]` = `[[playerId, nom, équipe, valeur, poste], …]` top 20, cat ∈ goals, assists, points, wins, savePctg, goalsAgainstAverage. Le relais ignore les paramètres d'adresse : les leaders (top 20 = `?categories=…&limit=20`) ne sont lus que par le robot.
 - `cs[EQ].sk` = `[nom, poste, matchs, buts, passes, points, tirs, temps_glace_s, buts_PP, playerId]`
 - `cs[EQ].go` = `[nom, titularisations, %arrêts]`
 - `odds[gameId][cle_nom]` = `[meilleure_cote, proba_implicite_moyenne, nb_bookmakers]`
@@ -109,5 +114,5 @@ Règles :
 - Typo : Barlow Condensed 600-700 (titres, scores, chiffres clés), Inter (texte ≥ 15 px mobile, 14 px tableaux denses), `tabular-nums`.
 - Formes : grille 4 px, rayons 12 (cartes) / 8 (boutons) / 999 (pastilles), ombres légères en clair et aucune en sombre, zones tactiles ≥ 44 px, animations 150-200 ms coupées par `prefers-reduced-motion`.
 - Zone `.inverse` : thème opposé à la page (bandeau de titre, panneau d'analyse).
-- Composants (theme.css) : `.carte`, `.carte-match`, `.etat` (a-venir / direct / termine), `.badge` (valeur, reussi, rate, attente, absent, alerte, modele, marche), `.proba`, `.tableau`, `.onglets`, `.puces`, `.bandeau` (info / alerte / erreur), `.squelette`, `.kpi`, `.nav-principale` (bas sur mobile, haut sur ordinateur ; à installer au Lot 2), `.pied` (« 18+ »), `.bouton-theme`.
+- Composants (theme.css) : `.carte`, `.carte-match`, `.etat` (a-venir / direct / termine), `.badge` (valeur, reussi, rate, attente, absent, alerte, modele, marche), `.proba`, `.tableau`, `.onglets`, `.puces`, `.bandeau` (info / alerte / erreur), `.squelette`, `.kpi`, `.nav-principale` (bas sur mobile, haut sur ordinateur ; à installer au Lot 2), `.pied` (« 18+ »), `.bouton-theme`, `.forme` (pastilles V/D/P, via `pastillesForme('VDP…')` de composants.js).
 - Polices encore chargées depuis Google Fonts ; à héberger dans `docs/fonts` avec la PWA (Lot 4).

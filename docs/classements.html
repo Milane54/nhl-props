@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Classements NHL</title>
+<meta name="description" content="Classements NHL par division, conférence et wild card, avec la forme des 10 derniers matchs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
+<script src="js/theme.js"></script>
+<script src="js/equipes.js"></script>
+<script src="js/composants.js"></script>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<style>
+/* Mise en page de la page Classements (couleurs : uniquement les variables de css/theme.css et les couleurs d'équipes) */
+header .wrap{padding-block:24px 20px}
+header .haut{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+header h1{font-size:clamp(40px,9vw,56px)}
+header p{margin:6px 0 0;color:var(--mute);font-size:14px}
+header .onglets{margin-top:16px}
+main{padding-block:16px 32px;display:grid;gap:24px}
+.confs{display:grid;gap:32px}
+.bloc{display:grid;gap:12px}
+h2{font-size:26px;margin:0}
+h3{font-size:18px;margin:4px 0 0;color:var(--mute)}
+.cl td:first-child,.cl th:first-child{width:2.2em;text-align:right;color:var(--mute);padding-right:4px}
+.cl th:nth-child(2),.cl td:nth-child(2){text-align:left}
+.cl .eq{display:flex;align-items:center;gap:8px;min-width:0}
+.cl .eq b{font-family:var(--f-titre);font-size:17px}
+.cl .eq .nom{color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl td.pts{font-family:var(--f-titre);font-weight:700;font-size:18px}
+.cl tr.coupe td{border-bottom:2px dashed var(--mute)}
+.cl small{display:block;color:var(--mute);font-size:13px;font-weight:400}
+.cl .mob{display:none}
+.cl abbr{text-decoration:none}
+.legende{color:var(--mute);font-size:13px;margin:0}
+/* Mobile : rang · équipe (bilan + forme dessous) · points (MJ dessous) */
+@media (max-width:700px){
+  .cl th.d,.cl td.d{display:none}
+  .cl .mob{display:block}
+  .cl td,.cl th{padding:10px 6px}
+  .cl .eq .nom{display:none}
+  .cl td:first-child,.cl th:first-child{font-size:13px;padding-inline:4px 2px}
+}
+</style>
+</head>
+<body>
+<nav id="nav" data-page="classements"></nav>
+<header class="inverse"><div class="wrap">
+  <div class="haut"><h1>Classements</h1><button class="bouton-theme" type="button">Thème</button></div>
+  <p id="stamp">Chargement…</p>
+  <div class="onglets" id="vues" role="tablist" aria-label="Vue">
+    <button role="tab" data-v="div">Division</button><button role="tab" data-v="conf">Conférence</button><button role="tab" data-v="wc">Wild card</button><button role="tab" data-v="ligue">Ligue</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <div id="etat" aria-live="polite"></div>
+  <div id="contenu"><span class="squelette" style="height:400px"></span></div>
+  <p class="legende">MJ matchs joués · V victoires · D défaites · DP défaites en prolongation ou aux tirs au but · Pts points (2 par victoire, 1 par DP) · % pts part des points possibles · Diff buts pour − buts contre · VTR victoires en temps réglementaire · Série en cours (V/D/P × nombre) · Forme : 10 derniers matchs, du plus ancien au plus récent.
+  Wild card : les 3 premiers de chaque division sont qualifiés, puis les 2 meilleurs suivants de la conférence (sous la ligne pointillée : hors qualification à ce jour).</p>
+</main>
+<footer class="pied">18+ · cotes à titre informatif · jouer comporte des risques</footer>
+<script>
+{
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const FR = { Eastern: 'Est', Western: 'Ouest', Atlantic: 'Atlantique', Metropolitan: 'Métropolitaine', Central: 'Centrale', Pacific: 'Pacifique' };
+const SERIE = { W: 'V', L: 'D', OT: 'P' };
+const st = { vue: new URLSearchParams(location.search).get('vue') || 'div', lignes: null, forme: {} };
+
+/* Une ligne de classement, au même format que l'on vienne de l'API (direct) ou du robot (data.json) */
+function depuisAPI(t) {
+  return { ab: t.teamAbbrev.default, nom: t.teamCommonName?.fr || t.teamCommonName?.default || t.teamName?.default, div: t.divisionName, conf: t.conferenceName,
+    dseq: t.divisionSequence, cseq: t.conferenceSequence, lseq: t.leagueSequence, wc: t.wildcardSequence, gp: t.gamesPlayed, w: t.wins, l: t.losses, ot: t.otLosses,
+    pts: t.points, pp: t.pointPctg, diff: t.goalFor - t.goalAgainst, rw: t.regulationWins, serie: t.streakCode ? `${SERIE[t.streakCode] || t.streakCode}${t.streakCount}` : '' };
+}
+function depuisRobot(ab, t) {
+  if (!t.div) return null;   // données d'avant le Lot 3 : pas de division
+  const sk = String(t.sk || ''), code = sk.replace(/\d+/g, '');
+  return { ab, nom: t.n, div: t.div, conf: t.conf, dseq: t.dseq, cseq: t.cseq, lseq: t.lseq, wc: t.wc, gp: t.gp, w: t.w, l: t.l, ot: t.ot,
+    pts: t.pts, pp: t.pp, diff: t.gf - t.ga, rw: t.rw, serie: code ? `${SERIE[code] || code}${sk.replace(/\D+/g, '')}` : '' };
+}
+
+function tableau(lignes, rang, coupe) {
+  const fond = couleur('--card');   // couleur d'équipe lisible sur le fond des tableaux (marine sur nuit → secondaire ou éclaircie)
+  const corps = lignes.map((x, i) => {
+    const col = couleursMatch(x.ab, x.ab, fond).h, f = pastillesForme(st.forme[x.ab]), bilan = `${x.w}-${x.l}-${x.ot}`;
+    return `<tr${coupe && i === coupe - 1 ? ' class="coupe"' : ''}><td>${rang(x, i)}</td>` +
+      `<td data-v="${esc(x.ab)}"><div class="eq">${pastilleEquipe(x.ab, col)}<b>${esc(x.ab)}</b><span class="nom">${esc(x.nom)}</span></div><small class="mob">${bilan}${x.serie ? ' · série ' + esc(x.serie) : ''}</small>${f ? `<small class="mob" style="margin-top:4px">${f}</small>` : ''}</td>` +
+      `<td class="d">${x.gp}</td><td class="d">${x.w}</td><td class="d">${x.l}</td><td class="d">${x.ot}</td>` +
+      `<td class="pts" data-v="${x.pts}">${x.pts}<small class="mob">${x.gp} MJ</small></td><td class="d" data-v="${x.pp}">${x.pp != null ? (x.pp * 100).toFixed(1).replace('.', ',') : '–'}</td>` +
+      `<td class="d" data-v="${x.diff}"><span class="${x.diff > 0 ? 'positif' : x.diff < 0 ? 'negatif' : ''}">${x.diff > 0 ? '+' : ''}${x.diff}</span></td><td class="d">${x.rw ?? '–'}</td>` +
+      `<td class="d" data-v="${esc(x.serie)}">${esc(x.serie) || '–'}</td><td class="d" data-v="${esc(st.forme[x.ab] || '')}">${f || '–'}</td></tr>`;
+  }).join('');
+  return `<div class="scroll"><table class="tableau cl"><thead><tr><th>#</th><th>Équipe</th><th class="d"><abbr title="Matchs joués">MJ</abbr></th><th class="d"><abbr title="Victoires">V</abbr></th><th class="d"><abbr title="Défaites">D</abbr></th><th class="d"><abbr title="Défaites en prolongation ou aux tirs au but">DP</abbr></th>` +
+    `<th>Pts</th><th class="d">% pts</th><th class="d">Diff</th><th class="d"><abbr title="Victoires en temps réglementaire">VTR</abbr></th><th class="d">Série</th><th class="d">Forme</th></tr></thead><tbody>${corps}</tbody></table></div>`;
+}
+
+function rendre() {
+  for (const b of document.querySelectorAll('#vues button')) b.setAttribute('aria-selected', b.dataset.v === st.vue);
+  const L = st.lignes, confs = [...new Set(L.map(x => x.conf))].sort((a, b) => (a === 'Eastern' ? -1 : 1));
+  const divs = c => [...new Set(L.filter(x => x.conf === c).map(x => x.div))].sort();
+  const tri = k => (a, b) => (a[k] ?? 99) - (b[k] ?? 99);
+  let html = '';
+  if (st.vue === 'ligue') html = `<section class="bloc"><h2>Ligue</h2>${tableau([...L].sort(tri('lseq')), x => x.lseq)}</section>`;
+  else html = `<div class="confs">` + confs.map(c => {
+    let corps = '';
+    if (st.vue === 'div') corps = divs(c).map(d => `<h3>Division ${esc(FR[d] || d)}</h3>${tableau(L.filter(x => x.div === d).sort(tri('dseq')), x => x.dseq)}`).join('');
+    if (st.vue === 'conf') corps = tableau(L.filter(x => x.conf === c).sort(tri('cseq')), x => x.cseq);
+    if (st.vue === 'wc') {
+      corps = divs(c).map(d => `<h3>Division ${esc(FR[d] || d)} · top 3</h3>${tableau(L.filter(x => x.div === d && x.dseq <= 3).sort(tri('dseq')), x => x.dseq)}`).join('');
+      const reste = L.filter(x => x.conf === c && x.dseq > 3).sort((a, b) => (a.wc || 99) - (b.wc || 99) || a.cseq - b.cseq);
+      corps += `<h3>Wild card</h3>${tableau(reste, (x, i) => i < 2 ? `WC${i + 1}` : i + 1, 2)}`;
+    }
+    return `<section class="bloc"><h2>Conférence ${esc(FR[c] || c)}</h2>${corps}</section>`;
+  }).join('') + `</div>`;
+  $('contenu').innerHTML = html;
+  for (const t of document.querySelectorAll('table.cl')) rendreTriable(t);
+}
+
+async function charger() {
+  let D = null; try { D = await robot(); } catch {}
+  st.forme = D?.ligue?.forme || {};
+  let message = '';
+  try {
+    if (!directDisponible()) throw new Error('pas de relais');
+    const s = await nhl('standings/now');
+    st.lignes = s.standings.map(depuisAPI);
+    $('stamp').textContent = `Source : API NHL (via relais) · classement du ${s.standings[0]?.date || '?'} · relevé à ${maintenantParis()} (heure de Paris).` + (D?.ligue ? ` Forme : robot, ${D.updated}.` : '');
+  } catch (e) {
+    const L = D ? Object.entries(D.teams || {}).map(([ab, t]) => depuisRobot(ab, t)).filter(Boolean) : [];
+    if (L.length < 30) {
+      $('contenu').innerHTML = ''; $('stamp').textContent = '';
+      $('etat').innerHTML = bandeau('erreur', 'Classement indisponible pour le moment (direct injoignable et données du robot incomplètes). Réessaie dans quelques minutes.');
+      return;
+    }
+    st.lignes = L;
+    message = bandeau(directDisponible() ? 'alerte' : '', `Direct indisponible : classement au dernier passage du robot (${D.updated}).`);
+    $('stamp').textContent = `Source : robot (API NHL) · classement du ${D.standingsDate} · mis à jour le ${D.updated} (heure de Paris).`;
+  }
+  if (!Object.keys(st.forme).length) message += bandeau('', 'Forme des 10 derniers matchs : disponible après le prochain passage du robot.');
+  $('etat').innerHTML = message;
+  rendre();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#vues button'); if (!b || !st.lignes) return;
+  st.vue = b.dataset.v; history.replaceState(null, '', `?vue=${st.vue}`); rendre();
+});
+surChangementTheme(() => st.lignes && rendre());
+addEventListener('DOMContentLoaded', charger);
+}
+</script>
+</body>
+</html>

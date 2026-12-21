@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leaders NHL</title>
+<meta name="description" content="Meilleurs buteurs, passeurs, pointeurs et gardiens de la saison NHL.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
+<script src="js/theme.js"></script>
+<script src="js/equipes.js"></script>
+<script src="js/composants.js"></script>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<style>
+/* Mise en page de la page Leaders (couleurs : uniquement les variables de css/theme.css et les couleurs d'équipes) */
+header .wrap{padding-block:24px 20px}
+header .haut{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+header h1{font-size:clamp(40px,9vw,56px)}
+header p{margin:6px 0 0;color:var(--mute);font-size:14px}
+header .onglets{margin-top:16px}
+main{padding-block:16px 32px;display:grid;gap:24px}
+.cats{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+.cat{padding:14px 16px}
+.cat h2{font-size:24px;margin:0 0 6px}
+.cat ol{list-style:none;margin:0;padding:0}
+.cat li{display:grid;grid-template-columns:2em 1fr auto;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);min-height:44px}
+.cat li:first-child{border-top:0}
+.cat .rang{color:var(--mute);font-variant-numeric:tabular-nums;text-align:right}
+.cat .qui{min-width:0;display:flex;align-items:center;gap:8px}
+.cat .qui b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cat .eqtag{display:inline-flex;align-items:center;gap:5px;color:var(--mute);font:700 14px var(--f-titre)}
+.cat .val{font-family:var(--f-titre);font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
+.cat .plus{margin-top:8px}
+</style>
+</head>
+<body>
+<nav id="nav" data-page="leaders"></nav>
+<header class="inverse"><div class="wrap">
+  <div class="haut"><h1>Leaders</h1><button class="bouton-theme" type="button">Thème</button></div>
+  <p id="stamp">Chargement…</p>
+  <div class="onglets" id="vues" role="tablist" aria-label="Catégorie">
+    <button role="tab" data-v="pat">Patineurs</button><button role="tab" data-v="gar">Gardiens</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <div id="etat" aria-live="polite"></div>
+  <div class="cats" id="contenu"><span class="squelette" style="height:400px"></span></div>
+  <p class="note" id="note"></p>
+</main>
+<footer class="pied">18+ · cotes à titre informatif · jouer comporte des risques</footer>
+<script>
+{
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nb = (x, d) => Number(x).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+// [clé dans data.json, titre, format de la valeur]
+const CATS = {
+  pat: [['goals', 'Buts', x => x], ['assists', 'Passes', x => x], ['points', 'Points', x => x]],
+  gar: [['wins', 'Victoires', x => x], ['savePctg', '% d\'arrêts', x => nb(x * 100, 1) + ' %'], ['goalsAgainstAverage', 'Buts accordés / match', x => nb(x, 2)]],
+};
+const st = { vue: new URLSearchParams(location.search).get('vue') === 'gar' ? 'gar' : 'pat', L: null, tout: {} };
+
+function rendre() {
+  for (const b of document.querySelectorAll('#vues button')) b.setAttribute('aria-selected', b.dataset.v === st.vue);
+  const fond = couleur('--card');
+  $('contenu').innerHTML = CATS[st.vue].map(([k, titre, f]) => {
+    const liste = st.L[k] || [], vus = st.tout[k] ? liste : liste.slice(0, 10);
+    if (!liste.length) return `<section class="carte cat"><h2>${titre}</h2><p class="note">Pas de données.</p></section>`;
+    // rang à égalité : même rang que le précédent si même valeur
+    let rang = 0;
+    const lignes = vus.map((x, i) => {
+      if (i === 0 || x[3] !== vus[i - 1][3]) rang = i + 1;
+      const [pid, nom, ab, val, pos] = x;
+      return `<li${rang === 1 ? ' class="premier"' : ''}><span class="rang">${rang}</span><span class="qui"><b>${esc(nom)}</b><span class="eqtag">${pastilleEquipe(ab, couleursMatch(ab, ab, fond).h)}${esc(ab)}</span></span><span class="val">${esc(f(val))}</span></li>`;
+    }).join('');
+    const plus = liste.length > 10 ? `<button class="bouton discret plus" type="button" data-k="${k}">${st.tout[k] ? 'Voir le top 10' : `Voir le top ${liste.length}`}</button>` : '';
+    return `<section class="carte cat"><h2>${titre}</h2><ol>${lignes}</ol>${plus}</section>`;
+  }).join('');
+}
+
+async function charger() {
+  let D = null; try { D = await robot(); } catch {}
+  st.L = D?.ligue?.leaders;
+  if (!st.L || !Object.keys(st.L).length) {
+    $('contenu').innerHTML = ''; $('stamp').textContent = D ? `Données du robot du ${D.updated}.` : '';
+    $('etat').innerHTML = bandeau('alerte', 'Leaders disponibles après le prochain passage du robot (il les relève une fois par jour).');
+    return;
+  }
+  $('stamp').textContent = `Source : leaders officiels NHL, saison régulière · relevés par le robot le ${D.ligue.jour} · données du ${D.updated} (heure de Paris).`;
+  $('note').textContent = 'Classement relevé une fois par jour par le robot, après les matchs de la nuit. Gardiens : classement établi par la NHL.';
+  rendre();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#vues button, .plus'); if (!b || !st.L) return;
+  if (b.dataset.k) st.tout[b.dataset.k] = !st.tout[b.dataset.k];
+  else { st.vue = b.dataset.v; history.replaceState(null, '', `?vue=${st.vue}`); }
+  rendre();
+});
+surChangementTheme(() => st.L && rendre());
+addEventListener('DOMContentLoaded', charger);
+}
+</script>
+</body>
+</html>

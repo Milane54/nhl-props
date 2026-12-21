@@ -184,6 +184,45 @@ def derniers_matchs(equipes, jour, vieux):
     return der
 
 
+LEADERS_PAT = ("goals", "assists", "points")
+LEADERS_GAR = ("wins", "savePctg", "goalsAgainstAverage")
+
+
+def ligue(equipes, jour, vieux):
+    """Données de toute la ligue pour les pages Classements et Leaders, calculées une fois par jour (relues ensuite) :
+    - forme : 10 derniers résultats de saison régulière de chaque équipe, du plus ancien au plus récent
+      (V victoire, D défaite, P défaite en prolongation ou aux tirs au but), depuis /club-schedule-season (32 appels gratuits) ;
+    - leaders : top 20 patineurs (buts, passes, points) et gardiens (victoires, % d'arrêts, moyenne), [playerId, nom, équipe, valeur, poste].
+    Indépendant des pronos : en cas de panne on garde l'ancien contenu (ou rien), sans autre conséquence."""
+    if vieux.get("jour") == jour and vieux.get("forme") and vieux.get("leaders"):
+        return vieux
+    out = {"jour": jour, "forme": dict(vieux.get("forme") or {}), "leaders": dict(vieux.get("leaders") or {})}
+    echecs = 0
+    for ab in equipes:
+        if echecs >= 3:  # API en panne : on n'insiste pas (chaque échec coûte jusqu'à 18 s, le robot a 10 min en tout)
+            break
+        try:
+            cal = get(f"/club-schedule-season/{ab}/now").get("games", [])
+        except Exception as e:
+            print("calendrier indisponible", ab, e)
+            echecs += 1
+            continue
+        f = ""
+        for g in sorted((g for g in cal if g.get("gameType") == 2 and g.get("gameState") in TERMINE), key=lambda g: g["startTimeUTC"])[-10:]:
+            moi, eux = (g["awayTeam"], g["homeTeam"]) if g["awayTeam"]["abbrev"] == ab else (g["homeTeam"], g["awayTeam"])
+            f += "V" if moi.get("score", 0) > eux.get("score", 0) else "P" if (g.get("gameOutcome") or {}).get("lastPeriodType") in ("OT", "SO") else "D"
+        out["forme"][ab] = f
+    for chemin, cats in (("skater", LEADERS_PAT), ("goalie", LEADERS_GAR)):
+        try:
+            d = get(f"/{chemin}-stats-leaders/current?categories={','.join(cats)}&limit=20")
+            for c in cats:
+                out["leaders"][c] = [[x["id"], x["firstName"]["default"][0] + ". " + x["lastName"]["default"], x.get("teamAbbrev"),
+                                      round(x["value"], 4), x.get("position")] for x in d.get(c, [])]
+        except Exception as e:
+            print("leaders indisponibles", chemin, e)
+    return out
+
+
 def main():
     maintenant = datetime.now(ZoneInfo("UTC"))
     jour = datetime.now(ZoneInfo("America/New_York")).date()
@@ -191,7 +230,14 @@ def main():
     teams = {t["teamAbbrev"]["default"]: {
         "n": t["teamName"]["default"], "gp": t["gamesPlayed"], "gf": t["goalFor"], "ga": t["goalAgainst"],
         "w": t["wins"], "l": t["losses"], "ot": t["otLosses"],
-        "l10": f'{t["l10Wins"]}-{t["l10Losses"]}-{t["l10OtLosses"]}'} for t in st["standings"]}
+        "l10": f'{t["l10Wins"]}-{t["l10Losses"]}-{t["l10OtLosses"]}',
+        # classement (page Classements, mode secours) : division, conférence, rangs, points, victoires, séries, domicile / extérieur
+        "div": t.get("divisionName"), "conf": t.get("conferenceName"), "dseq": t.get("divisionSequence"), "cseq": t.get("conferenceSequence"),
+        "lseq": t.get("leagueSequence"), "wc": t.get("wildcardSequence"), "pts": t.get("points"), "pp": t.get("pointPctg"),
+        "rw": t.get("regulationWins"), "row": t.get("regulationPlusOtWins"), "sow": t.get("shootoutWins"),
+        "sk": f'{t.get("streakCode") or ""}{t.get("streakCount") or ""}',
+        "dom": f'{t.get("homeWins")}-{t.get("homeLosses")}-{t.get("homeOtLosses")}', "ext": f'{t.get("roadWins")}-{t.get("roadLosses")}-{t.get("roadOtLosses")}'}
+        for t in st["standings"]}
     sc = get(f"/schedule/{jour.isoformat()}")
 
     def match(g):
@@ -229,6 +275,8 @@ def main():
     der = derniers_matchs(sorted({g[k] for d in days if d["date"] == jour.isoformat() for g in d["games"] for k in "ah"}),
                           jour.isoformat(), ancien.get("der") or {})
 
+    lg_data = ligue(sorted(teams), jour.isoformat(), ancien.get("ligue") or {})
+
     jour_games = [dict(g, hn=teams[g["h"]]["n"]) for d in days if d["date"] == jour.isoformat() for g in d["games"]]
     odds = {k: v for k, v in (ancien.get("odds") or {}).items() if k in ids}
     credits = dict(ancien.get("credits") or {})
@@ -257,7 +305,7 @@ def main():
 
     data = {"odds": odds, "updated": datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d %H:%M"),
             "standingsDate": st["standings"][0].get("date", jour.isoformat()),
-            "days": days, "veille": veille, "teams": teams, "cs": cs, "pre": pre, "credits": credits, "oddsTry": essais, "der": der,
+            "days": days, "veille": veille, "teams": teams, "cs": cs, "pre": pre, "credits": credits, "oddsTry": essais, "der": der, "ligue": lg_data,
             "res": {k: v for k, v in (ancien.get("res") or {}).items() if k in ids}}
     ecrire("data.json", data)  # écrit une première fois : si la suite plante, les données du jour sont quand même là
 

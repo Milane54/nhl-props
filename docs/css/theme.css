@@ -265,8 +265,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   min-height: 56px; color: var(--mute); text-decoration: none; font-size: 12px; font-weight: 600;
 }
-.nav-principale li { flex: 1; display: flex; }
+.nav-principale li { flex: 1; display: flex; min-width: 0; }
 .nav-principale a .ic { font-size: 20px; line-height: 1; }
+@media (max-width: 420px) { .nav-principale a { font-size: 11px; letter-spacing: -0.01em; } }
+@media (max-width: 340px) { .nav-principale a { font-size: 10.5px; letter-spacing: -0.02em; } }
 .nav-principale a[aria-current=page] { color: var(--blue); box-shadow: inset 0 3px 0 var(--blue); }
 @media (max-width: 799px) {
   .nav-principale.fixe { position: fixed; inset: auto 0 0 0; z-index: 10; padding-bottom: env(safe-area-inset-bottom); }

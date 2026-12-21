@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="img/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Props NHL">
+<title>Installer l'appli · Props NHL</title>
+<meta name="description" content="Installer Props NHL sur l'écran d'accueil de ton téléphone (iPhone ou Android) ou sur ton ordinateur.">
+<link rel="stylesheet" href="css/theme.css">
+<script src="js/theme.js"></script>
+<script src="js/equipes.js"></script>
+<script src="js/composants.js"></script>
+<style>
+/* Mise en page de la page d'installation (couleurs : uniquement les variables de css/theme.css) */
+header .wrap{padding-block:16px 20px}
+header .haut{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header .id{display:flex;align-items:center;gap:14px}
+header .id img{width:64px;height:64px;border-radius:14px;flex:none}
+header .sous{color:var(--mute);font-size:15px;margin:8px 0 0;max-width:70ch}
+main{padding-block:16px 32px;display:grid;gap:20px}
+section > h2{font-size:24px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+ol.etapes{margin:0;padding:0;list-style:none;counter-reset:e;display:grid;gap:8px}
+ol.etapes li{counter-increment:e;display:grid;grid-template-columns:32px 1fr;gap:10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:12px}
+ol.etapes li::before{content:counter(e);width:28px;height:28px;border-radius:999px;background:var(--blue);color:var(--on-accent);font:700 16px/28px var(--f-titre);text-align:center}
+.bouton-installer{min-height:48px;padding:0 20px;border:0;border-radius:var(--r-bouton);background:var(--blue);color:var(--on-accent);font:600 16px var(--f-texte);cursor:pointer}
+.carte-info{background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:14px}
+.carte-info ul{margin:6px 0 0;padding-left:20px;display:grid;gap:4px}
+</style>
+</head>
+<body>
+<nav id="nav" data-page="installer"></nav>
+<header class="inverse"><div class="wrap">
+  <div class="haut"><div class="id"><img src="img/icone-192.png" alt="" width="64" height="64"><h1>Installer l'appli</h1></div><button class="bouton-theme" type="button">Thème</button></div>
+  <p class="sous">Props NHL s'installe comme une application, directement depuis ton navigateur : pas besoin de l'App Store ni du Play Store, rien à payer, aucun compte.</p>
+</div></header>
+<main class="wrap">
+  <div id="etat" aria-live="polite"></div>
+  <section id="android-direct" hidden><h2>📲 En un clic</h2><button class="bouton-installer" id="installer" type="button">Installer Props NHL</button><p class="note">Ton navigateur propose l'installation directe.</p></section>
+  <section id="iphone"><h2>🍎 iPhone ou iPad</h2>
+    <ol class="etapes">
+      <li><span>Ouvre le site dans <b>Safari</b> (sur iOS 16.4 ou plus récent, ça marche aussi depuis Chrome).</span></li>
+      <li><span>Touche le bouton <b>Partager</b> : le carré avec une flèche vers le haut, en bas de l'écran (en haut sur iPad).</span></li>
+      <li><span>Descends et touche <b>« Sur l'écran d'accueil »</b>.</span></li>
+      <li><span>Touche <b>Ajouter</b> en haut à droite : l'icône Props NHL apparaît sur ton écran d'accueil.</span></li>
+    </ol>
+  </section>
+  <section id="android"><h2>🤖 Android</h2>
+    <ol class="etapes">
+      <li><span>Ouvre le site dans <b>Chrome</b>.</span></li>
+      <li><span>Touche le menu <b>⋮</b> en haut à droite.</span></li>
+      <li><span>Touche <b>« Installer l'application »</b> (ou <b>« Ajouter à l'écran d'accueil »</b> selon la version), puis <b>Installer</b>.</span></li>
+    </ol>
+  </section>
+  <section id="ordi"><h2>💻 Ordinateur</h2>
+    <ol class="etapes">
+      <li><span>Dans <b>Chrome</b> ou <b>Edge</b>, clique sur l'icône d'installation à droite de la barre d'adresse (un écran avec une flèche).</span></li>
+      <li><span>Clique sur <b>Installer</b> : Props NHL s'ouvre dans sa propre fenêtre.</span></li>
+    </ol>
+  </section>
+  <section><h2>Ce que ça change</h2><div class="carte-info"><ul>
+    <li>L'icône sur l'écran d'accueil ouvre le site en plein écran, sans la barre du navigateur.</li>
+    <li>Sans réseau, l'appli s'ouvre quand même avec les dernières données gardées sur le téléphone (un bandeau le signale).</li>
+    <li>C'est toujours le même site : les mises à jour arrivent toutes seules, rien à télécharger.</li>
+    <li>Aucune donnée personnelle n'est collectée. Le thème choisi reste sur ton téléphone.</li>
+    <li>Pour désinstaller : appui long sur l'icône, puis « Supprimer » (iPhone) ou « Désinstaller » (Android).</li>
+  </ul></div></section>
+</main>
+<footer class="pied">18+ · cotes à titre informatif · jouer comporte des risques</footer>
+<script>
+{
+const $ = i => document.getElementById(i);
+const installee = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (ua.includes('Macintosh') && navigator.maxTouchPoints > 1), android = /Android/.test(ua);
+if (installee) $('etat').innerHTML = bandeau('', '✓ Props NHL est déjà installée sur cet appareil.');
+// mettre en premier les explications de l'appareil utilisé
+const premier = ios ? 'iphone' : android ? 'android' : 'ordi';
+$('android-direct').after($(premier));
+// Android / ordinateur (Chrome, Edge) : le navigateur peut proposer l'installation directe
+let demande = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); demande = e; if (!installee) $('android-direct').hidden = false; });
+$('installer').addEventListener('click', async () => {
+  if (!demande) return;
+  demande.prompt();
+  const { outcome } = await demande.userChoice;
+  demande = null; $('android-direct').hidden = true;
+  if (outcome === 'accepted') $('etat').innerHTML = bandeau('', '✓ Installation lancée : l\'icône Props NHL arrive sur ton écran d\'accueil.');
+});
+addEventListener('appinstalled', () => { $('etat').innerHTML = bandeau('', '✓ Props NHL est installée.'); });
+}
+</script>
+</body>
+</html>

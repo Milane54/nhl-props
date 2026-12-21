@@ -42,6 +42,8 @@
   }
   const graphiques = [];
   window.graphique = (canvas, fabrique) => {
+    // oublie les graphiques dont le canvas a été retiré de la page (page redessinée)
+    for (let i = graphiques.length - 1; i >= 0; i--) if (!graphiques[i].canvas.isConnected) { graphiques[i].chart.destroy(); graphiques.splice(i, 1); }
     reglagesCharte();
     const g = { canvas, fabrique, chart: new Chart(canvas, fabrique()) };
     graphiques.push(g);
@@ -49,7 +51,7 @@
   };
   surChangementTheme(() => {
     reglagesCharte();
-    for (const g of graphiques) { g.chart.destroy(); g.chart = new Chart(g.canvas, g.fabrique()); }
+    for (const g of graphiques) { if (!g.canvas.isConnected) continue; g.chart.destroy(); g.chart = new Chart(g.canvas, g.fabrique()); }
   });
 
   /* --- Bandeau --- */

@@ -2,13 +2,15 @@
 Usage : python3 tests/serveur_test.py [port] [--direct] [--panne]
   --direct : simule deux matchs en cours le 2026-12-20 (TBL-DET en 2e période, DAL-WPG à l'entracte)
   --panne  : répond 502 à tout (pour tester le mode secours)
+  --reel   : sert d'abord tests/fixtures/live/ (vrais matchs en cours capturés le 20/12/2026), sinon tests/fixtures/
 Puis ouvrir http://localhost:8000/index.html?proxy=http://localhost:8766 (site servi par python3 -m http.server -d docs 8000)."""
 import json, os, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 FX = os.path.join(os.path.dirname(__file__), "fixtures")
 PORT = int(next((a for a in sys.argv[1:] if a.isdigit()), 8766))
-DIRECT, PANNE = "--direct" in sys.argv, "--panne" in sys.argv
+DIRECT, PANNE, REEL = "--direct" in sys.argv, "--panne" in sys.argv, "--reel" in sys.argv
+LIVE = os.path.join(os.path.dirname(__file__), "fixtures", "live")
 
 
 def simuler_direct(d):
@@ -34,7 +36,10 @@ class H(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        chemin = os.path.normpath(os.path.join(FX, self.path.split("?")[0].lstrip("/") + ".json"))
+        rel = self.path.split("?")[0].lstrip("/") + ".json"
+        chemin = os.path.normpath(os.path.join(FX, rel))
+        if REEL and os.path.exists(os.path.join(LIVE, rel)):
+            chemin = os.path.normpath(os.path.join(LIVE, rel))
         if PANNE or not chemin.startswith(FX) or not os.path.exists(chemin):
             self.send_response(502 if PANNE else 404); self.send_header("Access-Control-Allow-Origin", "*"); self.end_headers(); return
         d = json.load(open(chemin, encoding="utf-8"))

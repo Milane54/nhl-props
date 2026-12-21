@@ -23,7 +23,8 @@ header .puces{margin-top:16px}
 header .puces button{background:transparent}
 .zone{padding-block:16px 32px;display:grid;gap:16px}
 .grille{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:start}
-.match{min-width:0;gap:8px}
+.match{min-width:0;gap:8px;color:inherit;text-decoration:none}
+.match:hover{border-color:var(--blue)}
 .match .eq{font-size:24px}
 .match .eq .nom{font-family:var(--f-texte);font-weight:500;font-size:14px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .match .eq .score{font-size:30px;min-width:1.2em;text-align:right}
@@ -108,8 +109,9 @@ function carte(m) {
     ? `<li><span class="rond" aria-hidden="true"></span><span class="t">${nomPeriode(b.per)} · ${esc(b.temps)}</span><b>${esc(b.nom)}</b>${b.nb ? ` (${esc(b.nb)})` : ''} <span class="mute">${esc(b.eq)}</span>` +
       `${FORCE[b.force] ? `<span class="badge">${FORCE[b.force]}</span>` : ''}${b.mod === 'empty-net' ? '<span class="badge">filet désert</span>' : ''}${b.per?.periodType === 'SO' ? '<span class="badge">tir au but</span>' : ''}</li>`
     : `<li><span class="rond" aria-hidden="true"></span><b>${esc(b.nom)}</b>${b.fois > 1 ? ` ×${b.fois}` : ''} <span class="mute">${esc(b.eq)}</span></li>`).join('') + '</ul>' : '';
-  return `<article class="carte-match match" style="--eq-a:${c.a};--eq-h:${c.h}" aria-label="${esc(m.a.nom)} chez ${esc(m.h.nom)}">` +
-    ligne(m.a, 'a', m.h) + ligne(m.h, 'h', m.a) + `<div class="info"><span class="etat ${cls}">${esc(texte)}</span>${tirs}</div>${buts}</article>`;
+  // Toute la carte mène à la fiche du match
+  return `<a class="carte-match match" href="match.html?id=${encodeURIComponent(m.id)}" style="--eq-a:${c.a};--eq-h:${c.h}" aria-label="${esc(m.a.nom)} chez ${esc(m.h.nom)}, ${esc(texte)} : voir la fiche du match">` +
+    ligne(m.a, 'a', m.h) + ligne(m.h, 'h', m.a) + `<div class="info"><span class="etat ${cls}">${esc(texte)}</span>${tirs}</div>${buts}</a>`;
 }
 
 /* --- Affichage --- */

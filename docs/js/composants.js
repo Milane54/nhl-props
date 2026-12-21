@@ -65,7 +65,7 @@
 
   /* --- Navigation principale ---
      Seulement les pages qui existent (Classements, Fiabilité et Plus arriveront avec leurs lots). */
-  const PAGES = [['index.html', 'matchs', 'Matchs', '🏒'], ['classements.html', 'classements', 'Classements', '📊'], ['leaders.html', 'leaders', 'Leaders', '🏆'], ['props.html', 'props', 'Props', '🎯']];
+  const PAGES = [['index.html', 'matchs', 'Matchs', '🏒'], ['classements.html', 'classements', 'Classements', '📊'], ['leaders.html', 'leaders', 'Leaders', '🏆'], ['props.html', 'props', 'Props', '🎯'], ['fiabilite.html', 'fiabilite', 'Fiabilité', '📈']];
   document.addEventListener('DOMContentLoaded', () => {
     const nav = document.getElementById('nav');
     if (!nav) return;

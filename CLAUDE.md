@@ -20,6 +20,7 @@ docs/classements.html         Classements : division, conférence, wild card, li
 docs/leaders.html              Leaders : top 20 buts, passes, points, victoires, % arrêts, moyenne (data.json → ligue.leaders)
 docs/equipe.html               Fiche équipe (?eq=TOR&vue=resume|calendrier|joueurs|ff) : bilan dom./ext./5/10 derniers, victoires et défaites rég./prol./t.a.b., séries, graphiques buts et points, calendrier, stats joueurs triables, face-à-face (saison en cours) ; direct standings + club-schedule-season + club-stats + roster ; secours = teams du robot (résumé seulement). Liens depuis classements, leaders et la fiche match
 docs/joueur.html               Fiche joueur (?id=8478402) : saison (KPI), 10 derniers matchs (tableau + graphique buts/passes ou % arrêts), saison par saison + carrière, probas `pre` du robot si son équipe joue aujourd'hui/demain (+ cote US et badge valeur pour le but), historique de ses pronos (late et absent hors bilan) ; direct player/{id}/landing + game-log/now ; secours = cs du robot. Liens depuis leaders, fiche équipe, fiche match (modèle, compositions)
+docs/fiabilite.html            Fiabilité du modèle (?m=g|a|p) : réussite annoncée vs réelle + fourchette à 95 % (Wilson), par marché, score de Brier vs proba fixe, calibration par tranches de 10 pts, ROI but (cotes US) + ROI cumulé par jour ; uniquement picks.json (late et absent exclus, même calcul de ROI que Props) ; bandeau --warn sous 200 pronos réglés
 docs/props.html                Page Props (HTML + mise en page + JS, copie du modèle model()) ; ex-index.html
 docs/js/config.js              PROXY = adresse du relais Cloudflare (vide = pas installé → données du robot)
 docs/js/api.js                 nhl(chemin) via le relais (8 s max), robot() = data.json, jourNHL(), heureParis()
@@ -27,7 +28,7 @@ docs/charte.html               Page cachée de référence : chaque couleur et c
 docs/css/theme.css             SEUL fichier des couleurs (variables) + composants partagés
 docs/js/theme.js               Thème auto/clair/sombre, couleur('--x') pour Chart.js, classeProba()
 docs/js/equipes.js             SEUL fichier des couleurs d'équipes (32) + couleursMatch(), pastilleEquipe()
-docs/js/composants.js          rendreTriable(), graphique() (Chart.js redessiné au changement de thème), bandeau(), barre de navigation (<nav id="nav" data-page="…">)
+docs/js/composants.js          rendreTriable(), graphique() (Chart.js redessiné au changement de thème), bandeau(), barre de navigation (<nav id="nav" data-page="…">, 5 onglets : Matchs, Classements, Leaders, Props, Fiabilité)
 worker/worker.js               Relais Cloudflare : GET seulement, /v1/… de api-web.nhle.com, cache 20 s, CORS limité à milane54.github.io
 worker/GUIDE.md                Déploiement pas à pas depuis le site de Cloudflare
 tests/                         test_update.py (robot hors-ligne, sur fixtures/data.json + picks.json figés), test_worker.mjs (relais), serveur_test.py (faux relais), fixtures/v1 (réponses réelles de l'API), fixtures/live/v1 (matchs réels en cours, servis avec --reel)

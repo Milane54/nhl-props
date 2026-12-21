@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fiabilité du modèle · Props NHL</title>
+<meta name="description" content="Le modèle de probas NHL est-il fiable ? Calibration, réussite annoncée contre réelle, ROI au fil du temps, calculés sur tous les pronos enregistrés.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
+<script src="js/theme.js"></script>
+<script src="js/equipes.js"></script>
+<script src="js/composants.js"></script>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/vendor/chart.umd.min.js" defer></script>
+<style>
+/* Mise en page de la page Fiabilité (couleurs : uniquement les variables de css/theme.css) */
+header .wrap{padding-block:16px 20px}
+header .haut{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header .sous{color:var(--mute);font-size:15px;margin:6px 0 0;max-width:70ch}
+header .puces{margin-top:14px}
+main{padding-block:16px 32px;display:grid;gap:24px}
+section > h2{font-size:26px;margin:0 0 6px}
+section > .note:first-of-type{margin:0 0 12px}
+.duo{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));align-items:start}
+.kpi .num{font-family:var(--f-titre);font-weight:700}
+.graph{background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:16px 14px 12px;height:300px}
+.t td:first-child,.t th:first-child{text-align:left}
+.t td{white-space:nowrap}
+.t small{display:block;color:var(--mute);font-size:13px}
+.t .mob{display:none}
+.t abbr{text-decoration:none}
+@media (max-width:640px){
+  .t th.d,.t td.d{display:none}
+  .t .mob{display:block}
+  .t td,.t th{padding:10px 8px}
+}
+.lexique{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.lexique li{background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:12px}
+.lexique b{display:block;margin-bottom:2px}
+</style>
+</head>
+<body>
+<nav id="nav" data-page="fiabilite"></nav>
+<header class="inverse"><div class="wrap">
+  <div class="haut"><h1>Fiabilité du modèle</h1><button class="bouton-theme" type="button">Thème</button></div>
+  <p class="sous">Le modèle annonce-t-il les bonnes probas ? Tout est calculé sur les pronos enregistrés automatiquement par le robot avant chaque match, puis réglés avec la feuille de match.</p>
+  <div class="puces" id="marche" role="group" aria-label="Marché"><button type="button" data-v="tous">Tous</button><button type="button" data-v="g">But</button><button type="button" data-v="a">Passe</button><button type="button" data-v="p">Point</button></div>
+</div></header>
+<main class="wrap">
+  <div id="etat" aria-live="polite"></div>
+  <div id="contenu" style="display:grid;gap:24px"></div>
+  <p class="note" id="stamp"></p>
+</main>
+<footer class="pied">18+ · cotes à titre informatif · jouer comporte des risques</footer>
+<script>
+{
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nb = (x, d = 0) => Number(x).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (x, d = 0) => x == null || isNaN(x) ? '–' : nb(x * 100, d) + ' %';
+const pts = x => (x >= 0 ? '+' : '−') + nb(Math.abs(x * 100), 1) + ' pts';
+const L = { g: 'But', a: 'Passe', p: 'Point' };
+const SEUIL = 200;   // charte : avertissement sous 200 pronos réglés
+const p0 = new URLSearchParams(location.search).get('m');
+const st = { m: ['g', 'a', 'p'].includes(p0) ? p0 : 'tous' };
+const jourCourt = d => new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+
+/* ---------------------------------------------------------------- calculs */
+// Intervalle de confiance à 95 % d'une proportion (méthode de Wilson) : la « vraie » réussite a 95 % de chances d'être dedans
+function wilson(k, n) {
+  if (!n) return [null, null];
+  const z = 1.96, p = k / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, e = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d;
+  return [Math.max(0, c - e), Math.min(1, c + e)];
+}
+function stats(l) {
+  const n = l.length, k = l.filter(x => x.res === 1).length, pm = n ? l.reduce((s, x) => s + x.p, 0) / n : null, r = n ? k / n : null;
+  const brier = n ? l.reduce((s, x) => s + (x.p - x.res) ** 2, 0) / n : null;
+  // Référence : annoncer pour tout le monde la même proba, égale à la réussite réelle moyenne (le plus simple qui soit)
+  const ref = n ? r * (1 - r) : null;
+  return { n, k, pm, r, ic: wilson(k, n), brier, ref };
+}
+// ROI pour une mise de 1 par prono (même calcul que la page Props)
+const meilleure = x => x.odds || 0, moyenne = x => x.mkt ? 1 / x.mkt : 0;
+function roi(l, cote) { const a = l.filter(x => cote(x) > 1); if (!a.length) return null; const g = a.reduce((s, x) => s + (x.res ? cote(x) - 1 : -1), 0); return { n: a.length, g, r: g / a.length }; }
+const signe = v => v > 0 ? 'positif' : v < 0 ? 'negatif' : '';
+const roiTxt = o => o ? (o.r >= 0 ? '+' : '−') + nb(Math.abs(o.r * 100)) + ' %' : '–';
+
+/* ---------------------------------------------------------------- sections */
+function sectionResume(R, S) {
+  const kpi = (v, l, cls = '') => `<div class="kpi"><span class="num ${cls}">${v}</span><small>${l}</small></div>`;
+  const ecart = S.n ? S.r - S.pm : null;
+  return `<section><h2>En résumé</h2><div class="kpis">${kpi(S.n, 'pronos réglés')}${kpi(pct(S.pm), 'réussite annoncée par le modèle')}${kpi(pct(S.r), 'réussite réelle')}` +
+    `${kpi(ecart == null ? '–' : pts(ecart), 'écart réel − annoncé')}${kpi(S.n ? `${nb(S.ic[0] * 100)}-${pct(S.ic[1])}` : '–', 'réussite réelle probable (fourchette à 95 %)')}</div>` +
+    (S.n ? `<p class="note">${verdict(S)}</p>` : '') + `</section>`;
+}
+function verdict(S) {
+  if (S.n < 30) return 'Trop peu de pronos réglés pour dire quoi que ce soit.';
+  const dedans = S.pm >= S.ic[0] && S.pm <= S.ic[1];
+  return dedans ? `La réussite annoncée (${pct(S.pm)}) est dans la fourchette probable de la réussite réelle : pour l'instant, rien ne montre que le modèle se trompe en moyenne. Ça ne prouve pas qu'il est bon : l'échantillon est encore petit.`
+    : S.pm > S.ic[1] ? `Le modèle annonce ${pct(S.pm)} mais la réussite réelle est nettement plus basse : il est probablement trop optimiste sur ces pronos.`
+    : `Le modèle annonce ${pct(S.pm)} mais la réussite réelle est nettement plus haute : il est probablement trop prudent sur ces pronos.`;
+}
+function sectionMarches(R) {
+  const lignes = ['g', 'a', 'p'].map(m => {
+    const S = stats(R.filter(x => x.m === m));
+    if (!S.n) return `<tr><td><b>${L[m]}</b></td><td colspan="6"><small>aucun prono réglé</small></td></tr>`;
+    const e = S.r - S.pm;
+    return `<tr><td><b>${L[m]}</b><small>${S.n} réglés${S.n < SEUIL ? ' · ⚠️ peu de données' : ''}</small><small class="mob">annoncé ${pct(S.pm)} · réel ${pct(S.r)}</small><small class="mob" style="margin-top:4px">${S.brier < S.ref ? '<span class="badge reussi">✓ mieux qu\'une proba fixe</span>' : '<span class="badge rate">✗ pas mieux qu\'une proba fixe</span>'}</small></td>` +
+      `<td class="d">${pct(S.pm)}</td><td class="d">${pct(S.r)}<small>${S.k} sur ${S.n}</small></td><td data-v="${e}"><b class="${Math.abs(e) >= .05 ? signe(e) : ''}">${pts(e)}</b></td>` +
+      `<td class="d">${pct(S.ic[0])} à ${pct(S.ic[1])}</td><td class="d">${nb(S.brier, 3)}<small>référence ${nb(S.ref, 3)}</small></td><td class="d">${S.brier < S.ref ? '<span class="badge reussi">✓ mieux</span>' : '<span class="badge rate">✗ pas mieux</span>'}</td></tr>`;
+  }).join('');
+  return `<section><h2>Par marché</h2><p class="note">Seuils d'enregistrement : but 30 %, passe 35 %, point 55 %. L'écart en orange ou en vert dépasse 5 points.</p><div class="scroll"><table class="tableau t"><thead><tr><th>Marché</th><th class="d">Annoncé</th><th class="d">Réel</th><th>Écart</th>` +
+    `<th class="d"><abbr title="Fourchette où se trouve probablement la vraie réussite (95 %)">Réel probable</abbr></th><th class="d"><abbr title="Score de Brier : erreur moyenne des probas, plus petit = mieux">Erreur (Brier)</abbr></th><th class="d"><abbr title="Le modèle fait-il mieux qu'une proba identique pour tout le monde ?">Vs. proba fixe</abbr></th></tr></thead><tbody>${lignes}</tbody></table></div></section>`;
+}
+const TRANCHES = [[.3, .4], [.4, .5], [.5, .6], [.6, .7], [.7, .8], [.8, 1.01]];
+function tranches(R) {
+  return TRANCHES.map(([a, b]) => { const l = R.filter(x => x.p >= a && x.p < b), S = stats(l); return { a, b, ...S }; }).filter(t => t.n);
+}
+function sectionCalibration(R) {
+  const T = tranches(R);
+  if (!T.length) return '';
+  const lignes = T.map(t => `<tr><td><b>${nb(t.a * 100)}-${nb(Math.min(t.b, 1) * 100)} %</b><small>${t.n} prono${t.n > 1 ? 's' : ''}</small></td><td>${pct(t.pm)}</td><td>${pct(t.r)}<small>${t.k} sur ${t.n}</small></td><td class="d">${pct(t.ic[0])} à ${pct(t.ic[1])}</td></tr>`).join('');
+  return `<section><h2>Calibration</h2><p class="note">Quand le modèle annonce 40 %, ça doit arriver environ 4 fois sur 10. Chaque point = une tranche de probas : plus il est proche de la diagonale, mieux c'est. Plus le point est gros, plus il y a de pronos.</p>` +
+    `<div class="duo"><div class="graph"><canvas id="g-cal" aria-label="Calibration : réussite réelle selon la proba annoncée, par tranche"></canvas></div>` +
+    `<div class="scroll"><table class="tableau t"><thead><tr><th>Tranche</th><th>Annoncé</th><th>Réel</th><th class="d"><abbr title="Fourchette probable de la vraie réussite (95 %)">Réel probable</abbr></th></tr></thead><tbody>${lignes}</tbody></table></div></div></section>`;
+}
+function sectionROI(R) {
+  const B = R.filter(x => x.m === 'g'), rb = roi(B, meilleure), rm = roi(B, moyenne);
+  const kpi = (o, l) => `<div class="kpi"><span class="num ${o ? signe(o.r) : ''}">${roiTxt(o)}</span><small>${l}${o ? ` (${o.n} pronos, ${o.g >= 0 ? '+' : '−'}${nb(Math.abs(o.g), 2)} unités)` : ''}</small></div>`;
+  return `<section><h2>Rentabilité (but uniquement)</h2><p class="note">ROI pour une mise de 1 par prono buteur. Cotes de bookmakers US, <b>pas accessibles depuis la France</b> : c'est un test du modèle, pas un gain possible. « Meilleure cote » = la plus haute d'un seul bookmaker (optimiste) ; « cote moyenne » = plus réaliste. Passe et point : pas de cotes (chaque marché coûterait des crédits en plus).</p>` +
+    `<div class="kpis" style="margin-bottom:12px">${kpi(rm, 'ROI cote moyenne US')}${kpi(rb, 'ROI meilleure cote US')}</div>` +
+    (rm || rb ? `<div class="graph"><canvas id="g-roi" aria-label="ROI cumulé au fil des jours, cote moyenne US"></canvas></div><p class="note">Courbe : ROI cumulé à la cote moyenne US, jour après jour (vert au-dessus de 0, orange en dessous).</p>` : '<p class="note">Pas encore de prono buteur réglé avec une cote.</p>') + `</section>`;
+}
+function serieROI(R) {
+  const B = R.filter(x => x.m === 'g' && moyenne(x) > 1).sort((a, b) => a.date.localeCompare(b.date));
+  const jours = [...new Set(B.map(x => x.date))];
+  let g = 0, n = 0;
+  return jours.map(j => { for (const x of B.filter(y => y.date === j)) { g += x.res ? moyenne(x) - 1 : -1; n++; } return { j, r: +(g / n * 100).toFixed(1), n }; });
+}
+function sectionLexique(nPend, nAbs, nLate) {
+  return `<section><h2>Ce qui est compté</h2><ul class="lexique">` +
+    `<li><b>Pronos réglés</b>Réussis ou ratés. Ne comptent pas : ${nPend} en attente (match pas fini), ${nAbs} « absent » (le joueur n'a pas joué), ${nLate} notés après le début du match.</li>` +
+    `<li><b>Erreur (score de Brier)</b>Moyenne de (proba − résultat)², où résultat = 1 si réussi, 0 sinon. Plus c'est petit, mieux c'est. On le compare à une « proba fixe » : annoncer la même proba (la réussite moyenne) pour tout le monde. Si le modèle ne fait pas mieux, il ne sait pas encore trier les joueurs.</li>` +
+    `<li><b>Réel probable</b>Avec peu de pronos, le hasard pèse lourd. La fourchette indique où se trouve probablement la vraie réussite (à 95 %). Elle se resserre avec le temps.</li>` +
+    `<li><b>Biais de sélection</b>Seuls les joueurs au-dessus des seuils sont notés : la page mesure le modèle sur ses meilleurs candidats, pas sur tous les joueurs.</li></ul></section>`;
+}
+
+/* ---------------------------------------------------------------- graphiques */
+function graphes(R) {
+  if (!window.Chart) return;
+  if ($('g-cal')) {
+    const T = tranches(R), max = Math.max(...T.map(t => t.n));
+    graphique($('g-cal'), () => ({
+      type: 'scatter',
+      data: { datasets: [
+        { type: 'line', label: 'Parfait', data: [{ x: 0, y: 0 }, { x: 100, y: 100 }], borderColor: couleur('--neutral'), borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 },
+        { label: 'Modèle', data: T.map(t => ({ x: +(t.pm * 100).toFixed(1), y: +(t.r * 100).toFixed(1), n: t.n })), backgroundColor: couleur('--model'), borderColor: couleur('--model'), pointRadius: T.map(t => 4 + 8 * Math.sqrt(t.n / max)), clip: false },
+      ] },
+      options: { maintainAspectRatio: false, scales: { x: { min: 20, max: 100, title: { display: true, text: 'Proba annoncée (%)' } }, y: { min: 0, max: 100, grace: 0, title: { display: true, text: 'Réussite réelle (%)' } } },
+        plugins: { tooltip: { callbacks: { label: c => c.datasetIndex ? `annoncé ${nb(c.raw.x, 1)} %, réel ${nb(c.raw.y, 1)} % (${c.raw.n} pronos)` : 'diagonale parfaite' } } } },
+    }));
+  }
+  if ($('g-roi')) {
+    const s = serieROI(R);
+    graphique($('g-roi'), () => ({
+      type: 'line',
+      data: { labels: s.map(x => jourCourt(x.j)), datasets: [
+        { label: 'Zéro', data: s.map(() => 0), borderColor: couleur('--line'), borderWidth: 1.5, pointRadius: 0 },
+        { label: 'ROI cumulé (cote moyenne US)', data: s.map(x => x.r), borderWidth: 2.5, pointRadius: 3, borderColor: couleur('--good'),
+          pointBackgroundColor: s.map(x => couleur(x.r >= 0 ? '--good' : '--bad')), pointBorderColor: s.map(x => couleur(x.r >= 0 ? '--good' : '--bad')),
+          segment: { borderColor: c => couleur(c.p1.parsed.y >= 0 ? '--good' : '--bad') } },
+      ] },
+      options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: v => v + ' %' } } },
+        plugins: { legend: { labels: { filter: i => i.datasetIndex === 1 } }, tooltip: { filter: i => i.datasetIndex === 1, callbacks: { label: c => `ROI ${nb(c.raw, 1)} % après ${s[c.dataIndex].n} pronos` } } } },
+    }));
+  }
+}
+
+/* ---------------------------------------------------------------- assemblage */
+let P = null;
+function rendre() {
+  for (const b of document.querySelectorAll('#marche button')) b.setAttribute('aria-pressed', b.dataset.v === st.m);
+  const garde = P.filter(x => !x.late && (st.m === 'tous' || x.m === st.m));
+  const R = garde.filter(x => x.res === 1 || x.res === 0), S = stats(R);
+  const nPend = garde.filter(x => x.res == null).length, nAbs = garde.filter(x => x.res === 'absent').length, nLate = P.filter(x => x.late && (st.m === 'tous' || x.m === st.m)).length;
+  $('etat').innerHTML = S.n < SEUIL ? bandeau('alerte', `Seulement ${S.n} prono${S.n > 1 ? 's' : ''} réglé${S.n > 1 ? 's' : ''}${st.m === 'tous' ? '' : ` (${L[st.m].toLowerCase()})`} : sous ${SEUIL}, ces chiffres dépendent encore beaucoup du hasard. À relire dans quelques semaines.`) : '';
+  $('contenu').innerHTML = sectionResume(R, S) + (st.m === 'tous' ? sectionMarches(R) : '') + sectionCalibration(R) + (st.m === 'tous' || st.m === 'g' ? sectionROI(R) : '') + sectionLexique(nPend, nAbs, nLate);
+  graphes(R);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#marche button'); if (!b || !P) return;
+  st.m = b.dataset.v; history.replaceState(null, '', st.m === 'tous' ? location.pathname : `?m=${st.m}`); rendre();
+});
+surChangementTheme(() => P && rendre());
+addEventListener('DOMContentLoaded', async () => {
+  const [p, D] = await Promise.all([fetch('picks.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject()).catch(() => null), robot().catch(() => null)]);
+  if (!Array.isArray(p)) { $('etat').innerHTML = bandeau('erreur', 'Historique des pronos introuvable pour le moment. Réessaie dans quelques minutes.'); return; }
+  P = p;
+  const dates = p.map(x => x.date).sort();
+  $('stamp').textContent = `Source : pronos enregistrés par le robot (picks.json), du ${dates[0] ? jourCourt(dates[0]) : '?'} au ${dates.at(-1) ? jourCourt(dates.at(-1)) : '?'} · résultats : feuilles de match NHL · cotes : The Odds API (bookmakers US)${D ? ` · mis à jour le ${D.updated} (heure de Paris)` : ''}.`;
+  rendre();
+});
+}
+</script>
+</body>
+</html>

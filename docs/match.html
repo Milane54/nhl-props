@@ -89,6 +89,8 @@ section > h2{font-size:26px;margin:0 0 10px}
 .tab .n{color:var(--mute);font-variant-numeric:tabular-nums;min-width:1.6em}
 .tableau-score a.ab{color:inherit;text-decoration:none}
 .tableau-score a.ab:hover{text-decoration:underline}
+a.lj{color:inherit;text-decoration:none}
+a.lj:hover b{color:var(--blue);text-decoration:underline}
 </style>
 </head>
 <body>
@@ -339,7 +341,7 @@ function sectionModele(d, g, D) {
       cell = n ? `<span class="badge reussi">✓ ${n}</span>` : fini ? '<span class="badge rate">✗ 0</span>' : '<span class="badge attente">0 en cours</span>'; }
     else if (fini || (commence && feuille)) { cell = '<span class="badge absent">absent</span>'; v = -2; }
     else if (commence) cell = '<span class="badge attente">⏳ en cours</span>';
-    return `<tr><td><b>${esc(x.n[0])}</b>${x.n[1] ? `<small>${etiquette(x.n[1], x.n[1] === g.a.ab ? st.c.a : st.c.h)}</small>` : ''}${drapeau(x) ? `<small style="margin-top:3px">${drapeau(x)}</small>` : ''}</td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span><small class="mob">cote ${(1 / x.p).toFixed(2)}</small></td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td>` +
+    return `<tr><td><a class="lj" href="joueur.html?id=${encodeURIComponent(x.pid)}"><b>${esc(x.n[0])}</b></a>${x.n[1] ? `<small>${etiquette(x.n[1], x.n[1] === g.a.ab ? st.c.a : st.c.h)}</small>` : ''}${drapeau(x) ? `<small style="margin-top:3px">${drapeau(x)}</small>` : ''}</td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span><small class="mob">cote ${(1 / x.p).toFixed(2)}</small></td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td>` +
       (!commence ? '' : `<td data-v="${r ? r[0] : ''}">${r ? r[0] : '–'}</td><td data-v="${r ? r[1] : ''}">${r ? r[1] : '–'}</td><td data-v="${r?.[2] ?? ''}">${r?.[2] ?? '–'}</td><td data-v="${r?.[3] ? sec(r[3]) : ''}">${esc(r?.[3] || '–')}</td>`) +
       `<td data-v="${v}">${cell}${r ? `<small class="mob">${r[0]} B · ${r[1]} A${r[2] != null ? ` · ${r[2]} tir${r[2] > 1 ? 's' : ''}` : ''}${r[3] ? ` · ${esc(r[3])}` : ''}</small>` : ''}</td></tr>`;
   });
@@ -358,16 +360,16 @@ function sectionCompo(d, g) {
     const c = COMPO[e.ab], cote = k === 'a' ? 'awayTeam' : 'homeTeam'; // écartés, deux formats selon le moment : {default: 'Nom'} ou {id, firstName, lastName}
     const brut = sc?.[cote]?.scratches || [], ecartes = brut.map(x => x.lastName ? `${x.firstName?.default?.[0] || ''}. ${x.lastName.default}` : x.default);
     const estEcarte = p => brut.some(x => x.id ? x.id === p.id : x.default === p.lastName?.default);
-    const ligne = (num, nom, pos, extra) => `<li><span class="num">${num != null ? '#' + esc(num) : ''}</span><b>${esc(nom)}</b><span class="pos">${esc(POSTES[pos] || pos || '')}</span>${extra || ''}</li>`;
+    const ligne = (num, nom, pos, extra, id) => `<li><span class="num">${num != null ? '#' + esc(num) : ''}</span>${id ? `<a class="lj" href="joueur.html?id=${encodeURIComponent(id)}"><b>${esc(nom)}</b></a>` : `<b>${esc(nom)}</b>`}<span class="pos">${esc(POSTES[pos] || pos || '')}</span>${extra || ''}</li>`;
     let corps = '', source = '';
     if (commence && pb?.[cote]) {
       const s = pb[cote], habilles = new Set([...s.forwards, ...s.defense, ...s.goalies].map(p => p.playerId));
       const gard = s.goalies.filter(x => x.toi && x.toi !== '00:00');
       corps = [['Attaquants', s.forwards], ['Défenseurs', s.defense], ['Gardiens', s.goalies]].map(([t, l]) => `<h4>${t} (${l.length})</h4><ul>` +
-        l.map(p => ligne(p.sweaterNumber, p.name?.default, p.position, t === 'Gardiens' ? (gard[0]?.playerId === p.playerId ? ' <span class="badge modele">a commencé</span>' : gard.some(x => x.playerId === p.playerId) ? ' <span class="badge">a joué</span>' : ' <span class="badge attente">remplaçant</span>') : '')).join('') + '</ul>').join('');
+        l.map(p => ligne(p.sweaterNumber, p.name?.default, p.position, (t === 'Gardiens' ? (gard[0]?.playerId === p.playerId ? ' <span class="badge modele">a commencé</span>' : gard.some(x => x.playerId === p.playerId) ? ' <span class="badge">a joué</span>' : ' <span class="badge attente">remplaçant</span>') : ''), p.playerId)).join('') + '</ul>').join('');
       const horsFeuille = c ? [...c.ro.forwards, ...c.ro.defensemen, ...c.ro.goalies].filter(p => !habilles.has(p.id)) : [];
       if (horsFeuille.length || ecartes.length)
-        corps += `<h4>Pas alignés ce soir</h4><ul>` + (horsFeuille.length ? horsFeuille.map(p => ligne(p.sweaterNumber, nomCourt(p), p.positionCode, estEcarte(p) ? ' <span class="badge absent">écarté</span>' : ' <span class="badge absent">absent</span>')).join('')
+        corps += `<h4>Pas alignés ce soir</h4><ul>` + (horsFeuille.length ? horsFeuille.map(p => ligne(p.sweaterNumber, nomCourt(p), p.positionCode, estEcarte(p) ? ' <span class="badge absent">écarté</span>' : ' <span class="badge absent">absent</span>', p.id)).join('')
           : ecartes.map(n => ligne(null, n, '', ' <span class="badge absent">écarté</span>')).join('')) + '</ul>';
       source = 'Composition officielle : feuille de match NHL. « Écarté » = sur la liste NHL des joueurs non alignés (blessure ou choix de l\'entraîneur).' + (c ? ' « Absent » = dans l\'effectif, ni aligné ni sur cette liste (souvent blessé de longue durée).' : '');
     } else if (c) {
@@ -375,7 +377,7 @@ function sectionCompo(d, g) {
       const drap = p => (estEcarte(p) ? ' <span class="badge absent">écarté ce soir</span>' : '') + (typeof al[p.id] === 'string' ? ` <span class="badge alerte">⚠️ ${esc(al[p.id])}</span>` : '') + (c.der?.gardien === p.id ? ' <span class="badge">gardien du dernier match</span>' : '');
       corps = (surv.length ? `<p class="surv"><b>⚠️ À surveiller :</b> ${surv.map(p => esc(nomCourt(p))).join(', ')}</p>` : '') +
         [['Attaquants', c.ro.forwards], ['Défenseurs', c.ro.defensemen], ['Gardiens', c.ro.goalies]].map(([t, l]) => `<h4>${t} (${l.length})</h4><ul>` +
-        [...l].sort((x, y) => (typeof al[x.id] === 'string') - (typeof al[y.id] === 'string') || (x.sweaterNumber || 99) - (y.sweaterNumber || 99)).map(p => ligne(p.sweaterNumber, nomCourt(p), p.positionCode, drap(p))).join('') + '</ul>').join('');
+        [...l].sort((x, y) => (typeof al[x.id] === 'string') - (typeof al[y.id] === 'string') || (x.sweaterNumber || 99) - (y.sweaterNumber || 99)).map(p => ligne(p.sweaterNumber, nomCourt(p), p.positionCode, drap(p), p.id)).join('') + '</ul>').join('');
       source = `Effectif actuel NHL. La composition officielle n'est publiée qu'au coup d'envoi.` + (c.der ? ` ⚠️ = pas sur la feuille du match précédent (${jourCourt(c.der.t)} contre ${esc(c.der.adv)}) : blessé ou écarté, à vérifier.` : ' Match précédent introuvable : pas de repérage des absents.');
     } else return `<div class="carte"><h3>${etiquette(e.ab, st.c[k])}${esc(e.nom)}</h3>${bandeau('', 'Effectif indisponible pour le moment (direct injoignable).')}</div>`;
     return `<div class="carte"><h3>${etiquette(e.ab, st.c[k])}${esc(e.nom)}</h3>${corps}<p class="note" style="margin:10px 0 0">${source}</p></div>`;

@@ -58,6 +58,8 @@ section > h2{font-size:26px;margin:0 0 10px}
 @media (max-width:380px){.bilan td,.bilan th,.cmp td,.cmp th{padding-inline:6px}}
 .forme-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:10px 0 0;font-size:14px}
 .forme-ligne b{display:inline-flex;align-items:center;gap:6px}
+.joueurs a{color:inherit;text-decoration:none}
+.joueurs a:hover b{color:var(--blue);text-decoration:underline}
 </style>
 </head>
 <body>
@@ -203,10 +205,10 @@ function vueJoueurs(S, R) {
   const num = {}; for (const x of [...(R?.forwards || []), ...(R?.defensemen || []), ...(R?.goalies || [])]) num[x.id] = x.sweaterNumber;
   const nom = x => `${x.firstName?.default?.[0]}. ${x.lastName?.default}`;
   const sk = S.skaters.filter(x => st.poste === 'tous' || (st.poste === 'D') === (x.positionCode === 'D')).sort((a, b) => b.points - a.points || b.goals - a.goals);
-  const lp = sk.map(x => `<tr><td data-v="${esc(x.lastName?.default)}">${num[x.playerId] != null ? `<span class="num">#${num[x.playerId]}</span>` : ''}<b>${esc(nom(x))}</b><small>${POSTES[x.positionCode] || x.positionCode}<span class="mob" style="display:inline"> · ${x.gamesPlayed} MJ · ${mmss(x.avgTimeOnIcePerGame)}</span></small></td>` +
+  const lp = sk.map(x => `<tr><td data-v="${esc(x.lastName?.default)}">${num[x.playerId] != null ? `<span class="num">#${num[x.playerId]}</span>` : ''}<a href="joueur.html?id=${x.playerId}"><b>${esc(nom(x))}</b></a><small>${POSTES[x.positionCode] || x.positionCode}<span class="mob" style="display:inline"> · ${x.gamesPlayed} MJ · ${mmss(x.avgTimeOnIcePerGame)}</span></small></td>` +
     `<td class="d">${x.gamesPlayed}</td><td>${x.goals}</td><td>${x.assists}</td><td><b>${x.points}</b></td><td class="d" data-v="${x.plusMinus}">${x.plusMinus > 0 ? '+' : ''}${x.plusMinus}</td><td class="d">${x.shots}</td>` +
     `<td class="d" data-v="${x.shootingPctg}">${nb(x.shootingPctg * 100, 1)}</td><td class="d" data-v="${x.avgTimeOnIcePerGame}">${mmss(x.avgTimeOnIcePerGame)}</td><td class="d">${x.powerPlayGoals}</td></tr>`).join('');
-  const lg = S.goalies.sort((a, b) => b.gamesPlayed - a.gamesPlayed).map(x => `<tr><td data-v="${esc(x.lastName?.default)}">${num[x.playerId] != null ? `<span class="num">#${num[x.playerId]}</span>` : ''}<b>${esc(nom(x))}</b><small class="mob">${x.gamesPlayed} MJ · ${x.wins}-${x.losses}-${x.overtimeLosses}</small></td>` +
+  const lg = S.goalies.sort((a, b) => b.gamesPlayed - a.gamesPlayed).map(x => `<tr><td data-v="${esc(x.lastName?.default)}">${num[x.playerId] != null ? `<span class="num">#${num[x.playerId]}</span>` : ''}<a href="joueur.html?id=${x.playerId}"><b>${esc(nom(x))}</b></a><small class="mob">${x.gamesPlayed} MJ · ${x.wins}-${x.losses}-${x.overtimeLosses}</small></td>` +
     `<td class="d">${x.gamesPlayed}</td><td class="d">${x.gamesStarted}</td><td class="d">${x.wins}-${x.losses}-${x.overtimeLosses}</td><td data-v="${x.savePercentage}">${nb(x.savePercentage * 100, 1)} %</td><td data-v="${x.goalsAgainstAverage}">${nb(x.goalsAgainstAverage, 2)}</td><td class="d">${x.shutouts}</td></tr>`).join('');
   return `<section><h2>Patineurs</h2><div class="puces" id="poste" role="group" aria-label="Poste" style="margin-bottom:10px">${[['tous', 'Tous'], ['A', 'Attaquants'], ['D', 'Défenseurs']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${st.poste === v}">${t}</button>`).join('')}</div>` +
     `<div class="scroll"><table class="tableau joueurs"><thead><tr><th>Joueur</th><th class="d"><abbr title="Matchs joués">MJ</abbr></th><th><abbr title="Buts">B</abbr></th><th><abbr title="Passes">A</abbr></th><th><abbr title="Points">Pts</abbr></th><th class="d">+/-</th><th class="d">Tirs</th><th class="d">% tir</th><th class="d"><abbr title="Temps de glace moyen par match">Temps</abbr></th><th class="d"><abbr title="Buts en supériorité numérique">B sup.</abbr></th></tr></thead><tbody>${lp}</tbody></table></div></section>` +

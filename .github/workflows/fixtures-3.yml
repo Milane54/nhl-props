@@ -1,0 +1,48 @@
+name: Fixtures 3 (temporaire)
+on:
+  push:
+    branches: [claude/nifty-pasteur-r3skjx]
+    paths: [.github/workflows/fixtures-3.yml]
+permissions:
+  contents: write
+jobs:
+  f:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: claude/nifty-pasteur-r3skjx }
+      - name: Lire l'API NHL
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, time
+          B = "https://api-web.nhle.com/v1"
+          def get(p):
+              for i in range(3):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(B + p, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r: return json.load(r)
+                  except Exception as e: err = e; time.sleep(2)
+              print("ECHEC", p, err); return None
+          def save(p, d):
+              f = "tests/fixtures/v1" + p.split("?")[0] + ".json"; os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(d, open(f, "w"), ensure_ascii=False)
+          rap = []
+          def resume(nom, d):
+              if isinstance(d, dict): rap.append(f"{nom}: clés {list(d.keys())[:15]} " + " ".join(f"{k}={len(v)}" for k, v in d.items() if isinstance(v, list)))
+              else: rap.append(f"{nom}: {type(d).__name__}")
+          for p in ["/standings/now", "/skater-stats-leaders/current", "/goalie-stats-leaders/current",
+                    "/skater-stats-leaders/20262027/2", "/goalie-stats-leaders/20262027/2",
+                    "/player/8478402/landing", "/player/8478402/game-log/now", "/player/8476932/landing", "/player/8476932/game-log/now",
+                    "/club-stats/TOR/now", "/club-stats-season/TOR", "/standings-season"]:
+              d = get(p); resume(p, d)
+              if d is not None: save(p, d)
+          d = get("/skater-stats-leaders/current?categories=goals&limit=20"); resume("leaders avec paramètres", d)
+          for ab in ["ANA","BOS","BUF","CGY","CAR","CHI","COL","CBJ","DAL","DET","EDM","FLA","LAK","MIN","MTL","NSH","NJD","NYI","NYR","OTT","PHI","PIT","SJS","SEA","STL","TBL","TOR","UTA","VAN","VGK","WSH","WPG"]:
+              d = get(f"/club-schedule-season/{ab}/now")
+              if d: save(f"/club-schedule-season/{ab}/now", d)
+              else: rap.append(f"calendrier {ab} ECHEC")
+          open("tests/fixtures/RAPPORT-3.txt", "w").write("\n".join(rap) + "\n"); print("\n".join(rap))
+          PY
+      - name: Enregistrer
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add tests/fixtures && git commit -m "Fixtures API NHL (Lot 3)" && for i in 1 2 3; do git pull --rebase origin claude/nifty-pasteur-r3skjx && git push origin HEAD:claude/nifty-pasteur-r3skjx && exit 0; sleep 5; done; exit 1

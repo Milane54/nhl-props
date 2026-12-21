@@ -38,8 +38,9 @@ section > h2{font-size:26px;margin:0 0 10px}
 .fil small{display:block;color:var(--mute);font-size:13px}
 #t-modele small .eqtag{font-size:13px;margin-top:2px}
 #t-modele small{display:block}
-#t-modele .mob{display:none;color:var(--mute);margin-top:3px}
+#t-modele .mob{display:none;color:var(--mute);margin-top:3px;white-space:nowrap}
 @media (max-width:560px){#t-modele th:nth-child(3),#t-modele td:nth-child(3){display:none}#t-modele .mob{display:block}#t-modele td,#t-modele th{padding:10px 8px}}
+@media (max-width:360px){#t-modele td,#t-modele th{padding:10px 5px}#t-modele .badge{padding-inline:6px}}
 .eqtag{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-family:var(--f-titre);font-size:15px;margin-right:6px;white-space:nowrap}
 .fil .marque{font-family:var(--f-titre);font-weight:700;font-size:18px;margin-left:6px}
 .stats{display:grid;gap:12px}
@@ -63,6 +64,9 @@ section > h2{font-size:26px;margin:0 0 10px}
 .legende span{display:inline-flex;align-items:center;gap:6px}
 .legende svg{width:14px;height:14px}
 .gardiens td small{display:block}
+.gardiens small .eqtag{font-size:13px}
+.gardiens .mob{display:none}
+@media (max-width:560px){.gardiens th:nth-child(n+4),.gardiens td:nth-child(n+4){display:none}.gardiens span.mob{display:inline}.gardiens small.mob{display:block}.gardiens td,.gardiens th{padding:10px 8px}}
 .trois{display:flex;flex-wrap:wrap;gap:8px}
 </style>
 </head>
@@ -193,7 +197,7 @@ function sectionGardiens(d, g) {
   const lignes = [];
   for (const [cote, e] of [['awayTeam', g.a], ['homeTeam', g.h]]) for (const x of d.B?.playerByGameStats?.[cote]?.goalies || []) {
     if (!x.toi || x.toi === '00:00') continue;
-    lignes.push(`<tr><td><b>${esc(x.name?.default)}</b><small>${esc(e.ab)}${x.starter ? ' · titulaire' : ''}</small></td><td>${esc(x.saves)} / ${esc(x.shotsAgainst)}</td><td>${x.shotsAgainst ? (x.saves / x.shotsAgainst * 100).toFixed(1) + ' %' : '–'}</td><td>${esc(x.goalsAgainst)}</td><td>${esc(x.toi)}</td></tr>`);
+    lignes.push(`<tr><td><b>${esc(x.name?.default)}</b><small>${etiquette(e.ab, e === g.a ? st.c.a : st.c.h)}${x.starter ? 'titulaire' : ''}<span class="mob"> · ${esc(x.toi)}</span></small></td><td>${esc(x.saves)} / ${esc(x.shotsAgainst)}<small class="mob">${esc(x.goalsAgainst)} but${x.goalsAgainst > 1 ? 's' : ''} encaissé${x.goalsAgainst > 1 ? 's' : ''}</small></td><td>${x.shotsAgainst ? (x.saves / x.shotsAgainst * 100).toFixed(1) + ' %' : '–'}</td><td>${esc(x.goalsAgainst)}</td><td>${esc(x.toi)}</td></tr>`);
   }
   return lignes.length ? `<section><h2>Gardiens</h2><div class="scroll"><table class="tableau gardiens"><thead><tr><th>Gardien</th><th>Arrêts</th><th>% arrêts</th><th>Buts</th><th>Temps</th></tr></thead><tbody>${lignes.join('')}</tbody></table></div></section>` : '';
 }

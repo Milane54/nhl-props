@@ -15,7 +15,7 @@ Site d'analyse NHL en français (matchs en direct, props joueurs but/passe/point
 .github/workflows/update.yml   Action planifiée (toutes les heures, 20 passages/jour) + bouton manuel
 scripts/update.py              Collecte API NHL + cotes, calcule le modèle, note et règle les pronos
 docs/index.html                Accueil « Matchs » : hier / aujourd'hui / demain, direct via le relais, secours = data.json
-docs/match.html                Fiche match (?id=…) : score par période, carte des tirs, comparaison, fil, gardiens, probas figées vs réel ; secours = data.json
+docs/match.html                Fiche match (?id=…) : score par période, 3 étoiles, tirs au but, filtre par période (carte, comparaison, fil), gardiens, compositions / effectifs avec absents probables, probas figées vs réel + stats du joueur ; secours = data.json
 docs/props.html                Page Props (HTML + mise en page + JS, copie du modèle model()) ; ex-index.html
 docs/js/config.js              PROXY = adresse du relais Cloudflare (vide = pas installé → données du robot)
 docs/js/api.js                 nhl(chemin) via le relais (8 s max), robot() = data.json, jourNHL(), heureParis()
@@ -84,6 +84,8 @@ Pas de dépendance externe : Python 3.12 standard uniquement.
 - API publique mais non officielle et non documentée : toujours prévoir le secours (données du robot + bandeau), jamais de page vide ni d'erreur brute.
 - Rafraîchissement 30 s seulement si un match est en cours, que le relais est configuré et que la page est visible.
 - `?proxy=…` dans l'adresse n'est accepté qu'en local (localhost), pour les tests.
+- Fiche match, absents : aucune source gratuite et officielle des blessés. Avant le match : effectif `/roster/{EQ}/current` + feuille du match précédent (`/club-schedule-season/{EQ}/now` → `/gamecenter/{id}/boxscore`) → ⚠️ « absent du dernier match » ; joueurs écartés (`right-rail` → `gameInfo.scratches`, vide le matin, rempli plus tard : heure exacte non vérifiée). Composition officielle = feuille de match, dès le coup d'envoi. Rafraîchissement 30 s dès 1 h 30 avant le début.
+- Stats par période recomptées depuis `play-by-play` (vérifié le 21/12/2026 : identiques aux chiffres officiels du match entier, tirs cadrés à ±1 ; tirs bloqués NON fiables → seulement sur le match entier).
 
 ## Publication
 GitHub Pages, source = branche par défaut, dossier `/docs`. Le bot pousse aussi sur cette branche : faire `git pull --rebase` avant de pousser.

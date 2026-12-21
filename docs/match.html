@@ -36,6 +36,15 @@ section > h2{font-size:26px;margin:0 0 10px}
 .fil .ic{font-weight:700}
 .fil .but .ic{color:var(--red)}
 .fil small{display:block;color:var(--mute);font-size:13px}
+#t-modele small .eqtag{font-size:13px;margin-top:2px}
+#t-modele small{display:block}
+#t-modele .mob{display:none;color:var(--mute);margin-top:3px;white-space:nowrap}
+#t-modele td:last-child .mob{white-space:normal;font-size:13px}
+#t-modele abbr{text-decoration:none}
+#t-modele .badge{white-space:normal}
+@media (max-width:560px){#t-modele th:nth-child(n+3):not(:last-child),#t-modele td:nth-child(n+3):not(:last-child){display:none}#t-modele .mob{display:block}#t-modele td,#t-modele th{padding:10px 8px}}
+@media (max-width:360px){#t-modele td,#t-modele th{padding:10px 5px}#t-modele .badge{padding-inline:6px}}
+.eqtag{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-family:var(--f-titre);font-size:15px;margin-right:6px;white-space:nowrap}
 .fil .marque{font-family:var(--f-titre);font-weight:700;font-size:18px;margin-left:6px}
 .stats{display:grid;gap:12px}
 .stat{display:grid;grid-template-columns:3.5em 1fr 3.5em;gap:4px 8px;align-items:center;font-variant-numeric:tabular-nums}
@@ -58,7 +67,26 @@ section > h2{font-size:26px;margin:0 0 10px}
 .legende span{display:inline-flex;align-items:center;gap:6px}
 .legende svg{width:14px;height:14px}
 .gardiens td small{display:block}
+.gardiens small .eqtag{font-size:13px}
+.gardiens .mob{display:none}
+@media (max-width:560px){.gardiens th:nth-child(n+4),.gardiens td:nth-child(n+4){display:none}.gardiens span.mob{display:inline}.gardiens small.mob{display:block}.gardiens td,.gardiens th{padding:10px 8px}}
 .trois{display:flex;flex-wrap:wrap;gap:8px}
+.compo{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+.compo .carte{padding:12px 14px}
+.compo h3{font-size:20px;margin:0 0 4px;display:flex;align-items:center;gap:6px}
+.compo h4{font-size:13px;color:var(--mute);font-family:inherit;font-weight:600;margin:12px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.compo ul{list-style:none;margin:0;padding:0}
+.compo li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:7px 0;border-top:1px solid var(--line);min-height:36px}
+.compo li:first-child{border-top:0}
+.compo .num{font-family:var(--f-titre);font-weight:700;color:var(--mute);min-width:2.2em;font-variant-numeric:tabular-nums}
+.compo .pos{color:var(--mute);font-size:13px}
+.compo .surv{background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:var(--r-bouton);padding:8px 10px;margin:8px 0 0;font-size:14px}
+.etoiles{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.etoiles .carte{display:flex;gap:10px;align-items:center;padding:12px 14px}
+.etoiles .rang{font-family:var(--f-titre);font-weight:700;font-size:28px;color:var(--model);min-width:1.6em;text-align:center;line-height:1}
+.tab{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tab li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--eq,var(--line));border-radius:var(--r-carte);padding:8px 12px}
+.tab .n{color:var(--mute);font-variant-numeric:tabular-nums;min-width:1.6em}
 </style>
 </head>
 <body>
@@ -85,7 +113,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pct = x => Math.round(x * 100) + ' %';
 const A_VENIR = ['FUT', 'PRE'], DIRECT = ['LIVE', 'CRIT'], FINI = ['OFF', 'FINAL'];
 const id = new URLSearchParams(location.search).get('id');
-const st = { m: 'g', filtre: 'tout', minuteur: null, g: null };
+const st = { m: 'g', filtre: 'tout', eqFil: '', eqMod: '', eqCompo: '', per: '', minuteur: null, g: null };
+// Choix d'équipe (fil du match, probas) : « Les deux » ou une seule équipe
+const choixEquipe = (cle, val, g) => `<div class="puces" data-eq="${cle}" style="margin-bottom:10px" role="group" aria-label="Équipe">` +
+  [['', 'Les deux'], [g.a.ab, null, 'a'], [g.h.ab, null, 'h']].map(([v, l, k]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${val === v}">${l || pastilleEquipe(v, st.c[k]) + ' ' + esc(v)}</button>`).join('') + '</div>';
+const etiquette = (ab, c) => `<span class="eqtag">${pastilleEquipe(ab, c)}${esc(ab)}</span>`;
 
 const nomPeriode = p => !p ? '' : p.periodType === 'OT' ? 'Prol.' : p.periodType === 'SO' ? 'TAB' : ['1re', '2e', '3e'][p.number - 1] || `${p.number}e`;
 const FORCE = { ev: 'égalité', pp: 'supériorité', sh: 'infériorité' };
@@ -103,6 +135,40 @@ const TIRS = { wrist: 'tir du poignet', snap: 'tir sec', slap: 'lancer frappé',
 async function chargerDirect() {
   const [L, R, B, P] = await Promise.all(['landing', 'right-rail', 'boxscore', 'play-by-play'].map(p => nhl(`gamecenter/${id}/${p}`).catch(e => p === 'landing' ? Promise.reject(e) : null)));
   return { L, R, B, P };
+}
+
+/* Effectif de chaque équipe + feuille de son match précédent (chargés une fois par visite : ne changent pas pendant le match) */
+const COMPO = {};
+async function chargerCompo(ab, debut) {
+  if (COMPO[ab]) return COMPO[ab];
+  const [ro, cal] = await Promise.all([nhl(`roster/${ab}/current`).catch(() => null), nhl(`club-schedule-season/${ab}/now`).catch(() => null)]);
+  if (!ro) return null;
+  const prec = (cal?.games || []).filter(x => [2, 3].includes(x.gameType) && FINI.includes(x.gameState) && String(x.id) !== String(id) && x.startTimeUTC < debut)
+    .sort((x, y) => x.startTimeUTC.localeCompare(y.startTimeUTC)).at(-1);
+  let der = null;
+  if (prec) {
+    const b = await nhl(`gamecenter/${prec.id}/boxscore`).catch(() => null), cote = b?.awayTeam?.abbrev === ab ? 'awayTeam' : 'homeTeam', s = b?.playerByGameStats?.[cote];
+    if (s) {
+      const gard = (s.goalies || []).filter(x => x.toi && x.toi !== '00:00').sort((x, y) => (x.starter ? -1 : 0) - (y.starter ? -1 : 0) || y.toi.localeCompare(x.toi))[0];
+      der = { id: prec.id, t: prec.startTimeUTC, adv: (cote === 'awayTeam' ? b.homeTeam : b.awayTeam).abbrev, gardien: gard?.playerId,
+        joue: new Set([...(s.forwards || []), ...(s.defense || []), ...(s.goalies || [])].map(p => p.playerId)) };
+    }
+  }
+  return (COMPO[ab] = { ro, der });
+}
+const nomCourt = p => `${p.firstName?.default?.[0] || ''}. ${p.lastName?.default || ''}`;
+const POSTES = { C: 'centre', L: 'ailier g.', R: 'ailier d.', D: 'défenseur', G: 'gardien' };
+const jourCourt = t => new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' });
+// Joueurs à surveiller avant le match : absents du match précédent de leur équipe, ou plus dans l'effectif
+function alertes(g) {
+  const out = {};
+  for (const e of [g.a, g.h]) {
+    const c = COMPO[e.ab]; if (!c) continue;
+    for (const p of [...c.ro.forwards, ...c.ro.defensemen, ...c.ro.goalies])
+      if (c.der && !c.der.joue.has(p.id)) out[p.id] = `absent le ${jourCourt(c.der.t)} contre ${c.der.adv}`;
+    out.effectif = Object.assign(out.effectif || {}, Object.fromEntries([...c.ro.forwards, ...c.ro.defensemen, ...c.ro.goalies].map(p => [p.id, e.ab])));
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ en-tête */
@@ -146,25 +212,43 @@ function sectionFil(d, g) {
   const ev = evenements(d, g);
   if (!ev.length) return '';
   const coul = ab => ab === g.a.ab ? st.c.a : st.c.h;
-  const items = ev.filter(e => st.filtre === 'tout' || (st.filtre === 'buts') === (e.type === 'but')).map(e => {
+  const abEv = e => e.type === 'but' ? (e.b.teamAbbrev?.default || e.b.teamAbbrev) : (e.x.teamAbbrev?.default || e.x.teamAbbrev);
+  const items = ev.filter(e => (!st.per || String(e.per.number) === st.per) && (st.filtre === 'tout' || (st.filtre === 'buts') === (e.type === 'but')) && (!st.eqFil || abEv(e) === st.eqFil)).map(e => {
     if (e.type === 'but') {
       const b = e.b, ab = b.teamAbbrev?.default || b.teamAbbrev, passes = (b.assists || []).map(a => `${esc(a.name?.default)} (${esc(a.assistsToDate)})`).join(', ');
       const types = [e.per.periodType === 'SO' ? 'tir au but' : FORCE[b.strength], b.goalModifier === 'empty-net' ? 'filet désert' : ''].filter(Boolean);
-      return `<li class="but" style="--eq:${coul(ab)}"><span class="t">${nomPeriode(e.per)} · ${esc(e.t)}</span><div><span class="ic" aria-hidden="true">●</span> <b>But · ${esc(b.name?.default)}</b> (${esc(b.goalsToDate)}) <span class="mute">${esc(ab)}</span>` +
+      return `<li class="but" style="--eq:${coul(ab)}"><span class="t">${nomPeriode(e.per)} · ${esc(e.t)}</span><div>${etiquette(ab, coul(ab))}<span class="ic" aria-hidden="true">●</span> <b>But · ${esc(b.name?.default)}</b> (${esc(b.goalsToDate)})` +
         `<span class="marque">${esc(b.awayScore)}-${esc(b.homeScore)}</span> ${types.map(t => `<span class="badge">${t}</span>`).join(' ')}` +
         `<small>${passes ? 'Passes : ' + passes : 'Sans passe'}${b.shotType ? ' · ' + esc(TIRS[b.shotType] || b.shotType) : ''}</small></div></li>`;
     }
     const x = e.x, ab = x.teamAbbrev?.default || x.teamAbbrev, qui = x.committedByPlayer ? `${esc(x.committedByPlayer.firstName?.default?.[0])}. ${esc(x.committedByPlayer.lastName?.default)}` : 'Banc';
-    return `<li style="--eq:${coul(ab)}"><span class="t">${nomPeriode(e.per)} · ${esc(e.t)}</span><div><span class="ic" aria-hidden="true">▮</span> Pénalité · ${qui} <span class="mute">${esc(ab)}</span> <span class="badge">${esc(TYPES_P[x.type] || x.duration + ' min')}</span>` +
+    return `<li style="--eq:${coul(ab)}"><span class="t">${nomPeriode(e.per)} · ${esc(e.t)}</span><div>${etiquette(ab, coul(ab))}<span class="ic" aria-hidden="true">▮</span> Pénalité · ${qui} <span class="badge">${esc(TYPES_P[x.type] || x.duration + ' min')}</span>` +
       `<small>${esc(FAUTES[x.descKey] || String(x.descKey || '').replace(/-/g, ' '))}${x.drawnBy ? ` · obtenue par ${esc(x.drawnBy.firstName?.default?.[0])}. ${esc(x.drawnBy.lastName?.default)}` : ''}</small></div></li>`;
   }).join('') || '<li class="mute">Rien pour ce filtre.</li>';
-  return `<section><h2>Fil du match</h2><div class="onglets" id="filtre" role="tablist" style="margin-bottom:10px">${[['tout', 'Tout'], ['buts', 'Buts'], ['penalites', 'Pénalités']].map(([k, l]) => `<button role="tab" data-f="${k}" aria-selected="${st.filtre === k}">${l}</button>`).join('')}</div><ul class="fil">${items}</ul></section>`;
+  return `<section><h2>Fil du match</h2><div class="onglets" id="filtre" role="tablist" style="margin-bottom:10px">${[['tout', 'Tout'], ['buts', 'Buts'], ['penalites', 'Pénalités']].map(([k, l]) => `<button role="tab" data-f="${k}" aria-selected="${st.filtre === k}">${l}</button>`).join('')}</div>${choixEquipe('eqFil', st.eqFil, g)}<ul class="fil">${items}</ul></section>`;
 }
 
 const LIB = [['sog', 'Tirs cadrés'], ['faceoffWinningPctg', 'Mises en jeu gagnées'], ['powerPlay', 'Supériorités (buts / occasions)'], ['pim', 'Minutes de pénalité'],
   ['hits', 'Mises en échec'], ['blockedShots', 'Tirs bloqués'], ['giveaways', 'Revirements concédés'], ['takeaways', 'Rondelles récupérées']];
+// Stats d'une période, recomptées depuis le fil des actions (vérifié = chiffres officiels sur le match entier, tirs cadrés à ±1)
+function statsPeriode(d, n) {
+  const homeId = d.P?.homeTeam?.id, c = {}, plus = (k, x, v = 1) => { const cote = x.details?.eventOwnerTeamId === homeId ? 'homeValue' : 'awayValue'; c[k] ??= { category: k, awayValue: 0, homeValue: 0 }; c[k][cote] += v; };
+  for (const x of d.P?.plays || []) {
+    if (String(x.periodDescriptor?.number) !== n) continue;
+    const t = x.typeDescKey;
+    if (t === 'shot-on-goal' || t === 'goal') plus('sog', x);
+    if (t === 'faceoff') plus('fo', x);
+    if (t === 'penalty') plus('pim', x, x.details?.duration || 0);
+    if (t === 'hit') plus('hits', x);
+    if (t === 'giveaway') plus('giveaways', x);
+    if (t === 'takeaway') plus('takeaways', x);
+  }
+  for (const k of ['sog', 'pim', 'hits', 'giveaways', 'takeaways']) c[k] ??= { category: k, awayValue: 0, homeValue: 0 };
+  if (c.fo) { const t = c.fo.awayValue + c.fo.homeValue; c.faceoffWinningPctg = { category: 'faceoffWinningPctg', awayValue: c.fo.awayValue / t, homeValue: c.fo.homeValue / t }; }
+  return Object.values(c);
+}
 function sectionStats(d, g) {
-  const s = d.R?.teamGameStats;
+  const s = st.per ? (d.P?.plays ? statsPeriode(d, st.per) : null) : d.R?.teamGameStats;
   if (!s?.length) return '';
   const val = k => s.find(x => x.category === k);
   const lignes = LIB.map(([k, l]) => {
@@ -175,15 +259,15 @@ function sectionStats(d, g) {
     const tot = na + nh || 1;
     return `<div class="stat"><span class="lib">${l}</span><span class="v">${esc(fa)}</span><span class="barres" aria-hidden="true"><i style="--c:${st.c.a};flex:${na / tot || .001}"></i><i style="--c:${st.c.h};flex:${nh / tot || .001}"></i></span><span class="v d">${esc(fh)}</span></div>`;
   }).join('');
-  return `<section><h2>Comparaison des équipes</h2><div class="carte"><div class="stat" style="margin-bottom:4px"><b>${pastilleEquipe(g.a.ab, st.c.a)} ${esc(g.a.ab)}</b><span></span><b class="v d">${esc(g.h.ab)} ${pastilleEquipe(g.h.ab, st.c.h)}</b></div><div class="stats">${lignes}</div></div>` +
-    (d.P?.plays?.length ? `<h3 style="font-size:18px;margin:16px 0 8px">Tirs cadrés cumulés</h3><div class="graph"><canvas id="g-tirs" aria-label="Tirs cadrés cumulés par équipe au fil du match"></canvas></div>` : '') + `</section>`;
+  return `<section><h2>Comparaison des équipes${st.per ? ` · ${nomPeriode({ number: +st.per, periodType: +st.per > 3 ? 'OT' : 'REG' })}` : ''}</h2>${st.per ? '<p class="note" style="margin:-4px 0 8px">Recompté depuis le fil des actions NHL (tirs bloqués et supériorités : seulement sur le match entier).</p>' : ''}<div class="carte"><div class="stat" style="margin-bottom:4px"><b>${pastilleEquipe(g.a.ab, st.c.a)} ${esc(g.a.ab)}</b><span></span><b class="v d">${esc(g.h.ab)} ${pastilleEquipe(g.h.ab, st.c.h)}</b></div><div class="stats">${lignes}</div></div>` +
+    (d.P?.plays?.length && !st.per ? `<h3 style="font-size:18px;margin:16px 0 8px">Tirs cadrés cumulés</h3><div class="graph"><canvas id="g-tirs" aria-label="Tirs cadrés cumulés par équipe au fil du match"></canvas></div>` : '') + `</section>`;
 }
 
 function sectionGardiens(d, g) {
   const lignes = [];
   for (const [cote, e] of [['awayTeam', g.a], ['homeTeam', g.h]]) for (const x of d.B?.playerByGameStats?.[cote]?.goalies || []) {
     if (!x.toi || x.toi === '00:00') continue;
-    lignes.push(`<tr><td><b>${esc(x.name?.default)}</b><small>${esc(e.ab)}${x.starter ? ' · titulaire' : ''}</small></td><td>${esc(x.saves)} / ${esc(x.shotsAgainst)}</td><td>${x.shotsAgainst ? (x.saves / x.shotsAgainst * 100).toFixed(1) + ' %' : '–'}</td><td>${esc(x.goalsAgainst)}</td><td>${esc(x.toi)}</td></tr>`);
+    lignes.push(`<tr><td><b>${esc(x.name?.default)}</b><small>${etiquette(e.ab, e === g.a ? st.c.a : st.c.h)}${x.starter ? 'titulaire' : ''}<span class="mob"> · ${esc(x.toi)}</span></small></td><td>${esc(x.saves)} / ${esc(x.shotsAgainst)}<small class="mob">${esc(x.goalsAgainst)} but${x.goalsAgainst > 1 ? 's' : ''} encaissé${x.goalsAgainst > 1 ? 's' : ''}</small></td><td>${x.shotsAgainst ? (x.saves / x.shotsAgainst * 100).toFixed(1) + ' %' : '–'}</td><td>${esc(x.goalsAgainst)}</td><td>${esc(x.toi)}</td></tr>`);
   }
   return lignes.length ? `<section><h2>Gardiens</h2><div class="scroll"><table class="tableau gardiens"><thead><tr><th>Gardien</th><th>Arrêts</th><th>% arrêts</th><th>Buts</th><th>Temps</th></tr></thead><tbody>${lignes.join('')}</tbody></table></div></section>` : '';
 }
@@ -194,7 +278,7 @@ function tirs(d, g) {
   const P = d.P; if (!P?.plays) return [];
   const homeId = P.homeTeam?.id, noms = {};
   for (const r of P.rosterSpots || []) noms[r.playerId] = `${r.firstName?.default?.[0]}. ${r.lastName?.default}`;
-  return P.plays.filter(x => ['shot-on-goal', 'goal'].includes(x.typeDescKey) && x.details?.xCoord != null && x.periodDescriptor?.periodType !== 'SO').map(x => {
+  return P.plays.filter(x => ['shot-on-goal', 'goal'].includes(x.typeDescKey) && x.details?.xCoord != null && x.periodDescriptor?.periodType !== 'SO' && (!st.per || String(x.periodDescriptor.number) === st.per)).map(x => {
     const dom = x.details.eventOwnerTeamId === homeId;
     // côté attaqué : domicile attaque à l'opposé de son camp ; on veut domicile → droite (x > 0), extérieur → gauche
     const attaqueDroite = dom ? x.homeTeamDefendingSide === 'left' : x.homeTeamDefendingSide === 'right';
@@ -237,25 +321,95 @@ function sectionModele(d, g, D) {
   for (const r of d.P?.rosterSpots || []) noms[r.playerId] = [`${r.firstName?.default?.[0]}. ${r.lastName?.default}`, r.teamId === d.P.homeTeam?.id ? g.h.ab : g.a.ab];
   // Réel : feuille de match en direct, sinon résultat enregistré par le robot
   const reel = {};
-  for (const c of ['awayTeam', 'homeTeam']) for (const grp of ['forwards', 'defense']) for (const p of d.B?.playerByGameStats?.[c]?.[grp] || []) reel[p.playerId] = [p.goals || 0, p.assists || 0];
+  for (const c of ['awayTeam', 'homeTeam']) for (const grp of ['forwards', 'defense']) for (const p of d.B?.playerByGameStats?.[c]?.[grp] || []) reel[p.playerId] = [p.goals || 0, p.assists || 0, p.sog ?? null, p.toi || null];
   const rr = D.res?.[String(id)]?.pl;
   if (!Object.keys(reel).length && rr) for (const [k, v] of Object.entries(rr)) reel[k] = v;
+  const feuille = Object.keys(reel).length > 0 && !!d.B;   // feuille de match en direct disponible (sinon : résultat du robot, sans tirs ni temps)
+  const sec = t => t ? +t.split(':')[0] * 60 + +t.split(':')[1] : -1;
   const k = { g: 0, a: 1, p: 2 }[st.m], fini = FINI.includes(g.st), commence = !A_VENIR.includes(g.st);
-  const toutes = Object.entries(pre).map(([pid, pr]) => ({ pid, p: pr[k], n: noms[pid] || ['#' + pid, ''] })).sort((x, y) => y.p - x.p).map(x => {
+  const al = commence ? {} : alertes(g);
+  const drapeau = x => commence ? '' : typeof al[x.pid] === 'string' ? `<span class="badge alerte" title="${esc(al[x.pid])}">⚠️ absent dernier match</span>`
+    : COMPO[x.n[1]] && !al.effectif?.[x.pid] ? '<span class="badge alerte">⚠️ hors effectif</span>' : '';
+  const toutes = Object.entries(pre).map(([pid, pr]) => ({ pid, p: pr[k], n: noms[pid] || ['#' + pid, ''] })).filter(x => !st.eqMod || x.n[1] === st.eqMod).sort((x, y) => y.p - x.p).map(x => {
     const r = reel[x.pid];
     let cell = '<span class="badge attente">⏳ à venir</span>', v = -1;
     if (r) { const n = st.m === 'g' ? r[0] : st.m === 'a' ? r[1] : r[0] + r[1]; v = n;
-      cell = n ? `<span class="badge reussi">✓ ${n}</span>` : fini ? '<span class="badge rate">✗ 0</span>' : '<span class="badge attente">0 pour l\'instant</span>'; }
-    else if (fini) { cell = '<span class="badge absent">absent</span>'; v = -2; }
+      cell = n ? `<span class="badge reussi">✓ ${n}</span>` : fini ? '<span class="badge rate">✗ 0</span>' : '<span class="badge attente">0 en cours</span>'; }
+    else if (fini || (commence && feuille)) { cell = '<span class="badge absent">absent</span>'; v = -2; }
     else if (commence) cell = '<span class="badge attente">⏳ en cours</span>';
-    return `<tr><td><b>${esc(x.n[0])}</b><small>${esc(x.n[1])}</small></td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span></td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td><td data-v="${v}">${cell}</td></tr>`;
+    return `<tr><td><b>${esc(x.n[0])}</b>${x.n[1] ? `<small>${etiquette(x.n[1], x.n[1] === g.a.ab ? st.c.a : st.c.h)}</small>` : ''}${drapeau(x) ? `<small style="margin-top:3px">${drapeau(x)}</small>` : ''}</td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span><small class="mob">cote ${(1 / x.p).toFixed(2)}</small></td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td>` +
+      (!commence ? '' : `<td data-v="${r ? r[0] : ''}">${r ? r[0] : '–'}</td><td data-v="${r ? r[1] : ''}">${r ? r[1] : '–'}</td><td data-v="${r?.[2] ?? ''}">${r?.[2] ?? '–'}</td><td data-v="${r?.[3] ? sec(r[3]) : ''}">${esc(r?.[3] || '–')}</td>`) +
+      `<td data-v="${v}">${cell}${r ? `<small class="mob">${r[0]} B · ${r[1]} A${r[2] != null ? ` · ${r[2]} tir${r[2] > 1 ? 's' : ''}` : ''}${r[3] ? ` · ${esc(r[3])}` : ''}</small>` : ''}</td></tr>`;
   });
   const lignes = (st.tout ? toutes : toutes.slice(0, 15)).join('');
   const plus = toutes.length > 15 ? `<button class="bouton discret" id="tout" type="button" style="margin-top:10px">${st.tout ? 'Voir les 15 premiers' : `Voir les ${toutes.length} joueurs`}</button>` : '';
   const L = { g: 'but', a: 'passe', p: 'point' }[st.m];
-  return `<section><h2>Probas du modèle et résultat réel</h2><p class="note" style="margin:-4px 0 10px">Probas de ${L} calculées par le robot ${commence ? 'avant le coup d\'envoi (figées)' : '(figées au coup d\'envoi)'} ; « réel » = nombre de ${L}s marqués dans ce match.</p>` +
-    `<div class="onglets" id="marche" role="tablist" style="margin-bottom:10px">${[['g', 'But'], ['a', 'Passe'], ['p', 'Point']].map(([m, l]) => `<button role="tab" data-m="${m}" aria-selected="${st.m === m}">${l}</button>`).join('')}</div>` +
-    `<div class="scroll"><table class="tableau" id="t-modele"><thead><tr><th>Joueur</th><th>Proba ${L}</th><th>Cote juste</th><th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}</section>`;
+  return `<section><h2>Probas du modèle et résultat réel</h2><p class="note" style="margin:-4px 0 10px">Probas de ${L} calculées par le robot ${commence ? 'avant le coup d\'envoi (figées)' : '(figées au coup d\'envoi)'} ; « réel » = nombre de ${L}s marqués dans ce match.${commence ? ' B = buts, A = passes, tirs cadrés, temps de glace (min:s).' : ' ⚠️ = joueur à vérifier avant de parier (voir Effectifs).'}</p>` +
+    `<div class="onglets" id="marche" role="tablist" style="margin-bottom:10px">${[['g', 'But'], ['a', 'Passe'], ['p', 'Point']].map(([m, l]) => `<button role="tab" data-m="${m}" aria-selected="${st.m === m}">${l}</button>`).join('')}</div>${choixEquipe('eqMod', st.eqMod, g)}` +
+    `<div class="scroll"><table class="tableau" id="t-modele"><thead><tr><th>Joueur</th><th>Proba ${L}</th><th>Cote juste</th>${commence ? '<th><abbr title="Buts">B</abbr></th><th><abbr title="Passes">A</abbr></th><th>Tirs</th><th><abbr title="Temps de glace">Temps</abbr></th>' : ''}<th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}</section>`;
+}
+
+function sectionCompo(d, g) {
+  const commence = !A_VENIR.includes(g.st), pb = d.B?.playerByGameStats, sc = d.R?.gameInfo;
+  if (!d.L) return '';
+  const colonne = (e, k) => {
+    const c = COMPO[e.ab], cote = k === 'a' ? 'awayTeam' : 'homeTeam'; // écartés, deux formats selon le moment : {default: 'Nom'} ou {id, firstName, lastName}
+    const brut = sc?.[cote]?.scratches || [], ecartes = brut.map(x => x.lastName ? `${x.firstName?.default?.[0] || ''}. ${x.lastName.default}` : x.default);
+    const estEcarte = p => brut.some(x => x.id ? x.id === p.id : x.default === p.lastName?.default);
+    const ligne = (num, nom, pos, extra) => `<li><span class="num">${num != null ? '#' + esc(num) : ''}</span><b>${esc(nom)}</b><span class="pos">${esc(POSTES[pos] || pos || '')}</span>${extra || ''}</li>`;
+    let corps = '', source = '';
+    if (commence && pb?.[cote]) {
+      const s = pb[cote], habilles = new Set([...s.forwards, ...s.defense, ...s.goalies].map(p => p.playerId));
+      const gard = s.goalies.filter(x => x.toi && x.toi !== '00:00');
+      corps = [['Attaquants', s.forwards], ['Défenseurs', s.defense], ['Gardiens', s.goalies]].map(([t, l]) => `<h4>${t} (${l.length})</h4><ul>` +
+        l.map(p => ligne(p.sweaterNumber, p.name?.default, p.position, t === 'Gardiens' ? (gard[0]?.playerId === p.playerId ? ' <span class="badge modele">a commencé</span>' : gard.some(x => x.playerId === p.playerId) ? ' <span class="badge">a joué</span>' : ' <span class="badge attente">remplaçant</span>') : '')).join('') + '</ul>').join('');
+      const horsFeuille = c ? [...c.ro.forwards, ...c.ro.defensemen, ...c.ro.goalies].filter(p => !habilles.has(p.id)) : [];
+      if (horsFeuille.length || ecartes.length)
+        corps += `<h4>Pas alignés ce soir</h4><ul>` + (horsFeuille.length ? horsFeuille.map(p => ligne(p.sweaterNumber, nomCourt(p), p.positionCode, estEcarte(p) ? ' <span class="badge absent">écarté</span>' : ' <span class="badge absent">absent</span>')).join('')
+          : ecartes.map(n => ligne(null, n, '', ' <span class="badge absent">écarté</span>')).join('')) + '</ul>';
+      source = 'Composition officielle : feuille de match NHL. « Écarté » = sur la liste NHL des joueurs non alignés (blessure ou choix de l\'entraîneur).' + (c ? ' « Absent » = dans l\'effectif, ni aligné ni sur cette liste (souvent blessé de longue durée).' : '');
+    } else if (c) {
+      const al = alertes(g), surv = [...c.ro.forwards, ...c.ro.defensemen, ...c.ro.goalies].filter(p => typeof al[p.id] === 'string' || estEcarte(p));
+      const drap = p => (estEcarte(p) ? ' <span class="badge absent">écarté ce soir</span>' : '') + (typeof al[p.id] === 'string' ? ` <span class="badge alerte">⚠️ ${esc(al[p.id])}</span>` : '') + (c.der?.gardien === p.id ? ' <span class="badge">gardien du dernier match</span>' : '');
+      corps = (surv.length ? `<p class="surv"><b>⚠️ À surveiller :</b> ${surv.map(p => esc(nomCourt(p))).join(', ')}</p>` : '') +
+        [['Attaquants', c.ro.forwards], ['Défenseurs', c.ro.defensemen], ['Gardiens', c.ro.goalies]].map(([t, l]) => `<h4>${t} (${l.length})</h4><ul>` +
+        [...l].sort((x, y) => (typeof al[x.id] === 'string') - (typeof al[y.id] === 'string') || (x.sweaterNumber || 99) - (y.sweaterNumber || 99)).map(p => ligne(p.sweaterNumber, nomCourt(p), p.positionCode, drap(p))).join('') + '</ul>').join('');
+      source = `Effectif actuel NHL. La composition officielle n'est publiée qu'au coup d'envoi.` + (c.der ? ` ⚠️ = pas sur la feuille du match précédent (${jourCourt(c.der.t)} contre ${esc(c.der.adv)}) : blessé ou écarté, à vérifier.` : ' Match précédent introuvable : pas de repérage des absents.');
+    } else return `<div class="carte"><h3>${etiquette(e.ab, st.c[k])}${esc(e.nom)}</h3>${bandeau('', 'Effectif indisponible pour le moment (direct injoignable).')}</div>`;
+    return `<div class="carte"><h3>${etiquette(e.ab, st.c[k])}${esc(e.nom)}</h3>${corps}<p class="note" style="margin:10px 0 0">${source}</p></div>`;
+  };
+  const cols = [[g.a, 'a'], [g.h, 'h']].filter(([e]) => !st.eqCompo || e.ab === st.eqCompo).map(([e, k]) => colonne(e, k)).join('');
+  return `<section><h2>${commence ? 'Compositions' : 'Effectifs et absents probables'}</h2>${choixEquipe('eqCompo', st.eqCompo, g)}<div class="compo">${cols}</div></section>`;
+}
+
+function sectionEtoiles(d, g) {
+  const e = d.L?.summary?.threeStars;
+  if (!FINI.includes(g.st) || !e?.length) return '';
+  return `<section><h2>Les 3 étoiles du match</h2><div class="etoiles">` + e.map(x => {
+    const ab = x.teamAbbrev?.default || x.teamAbbrev, k = ab === g.a.ab ? 'a' : 'h';
+    const ligne = x.position === 'G' ? (x.savePctg != null ? `${(x.savePctg * 100).toFixed(1)} % d'arrêts` : 'gardien') : `${x.goals ?? 0} B · ${x.assists ?? 0} A · ${x.points ?? 0} pts`;
+    return `<div class="carte"><span class="rang">★<small style="display:block;font-size:13px;line-height:1">${x.star === 1 ? '1re' : x.star + 'e'}</small></span><div><b>${esc(x.name?.default)}</b><small style="display:block;color:var(--mute)">${etiquette(ab, st.c[k])}${esc(ligne)}</small></div></div>`;
+  }).join('') + `</div><p class="note">Choisies par la NHL à la fin du match.</p></section>`;
+}
+
+function sectionTAB(d, g) {
+  const so = d.L?.summary?.shootout;
+  if (!so?.events?.length) return '';
+  const R = { goal: ['reussi', '✓ but'], save: ['rate', '✗ arrêté'], miss: ['rate', '✗ raté'] };
+  const coul = ab => ab === g.a.ab ? st.c.a : st.c.h;
+  return `<section><h2>Tirs au but</h2><ul class="tab">` + so.events.map(x => {
+    const ab = x.teamAbbrev?.default || x.teamAbbrev, [cls, txt] = R[x.result] || ['attente', x.result];
+    return `<li style="--eq:${coul(ab)}"><span class="n">${esc(x.sequence)}</span>${etiquette(ab, coul(ab))}<b>${esc(x.firstName?.default?.[0])}. ${esc(x.lastName?.default)}</b><span class="badge ${cls}">${txt}</span>${x.shotType ? `<small style="color:var(--mute)">${esc(TIRS[x.shotType] || x.shotType)}</small>` : ''}${x.gameWinner ? ' <span class="badge modele">but décisif</span>' : ''}</li>`;
+  }).join('') + `</ul><p class="note">Un tir au but réussi compte pour 1 but de l'équipe (pas pour le joueur ni pour les pronos).</p></section>`;
+}
+
+/* Choix de la période : filtre la carte des tirs, la comparaison et le fil du match */
+function choixPeriode(d) {
+  const ls = (d.R?.linescore?.byPeriod || []).filter(p => p.periodDescriptor.periodType !== 'SO');
+  if (ls.length < 2) return '';
+  return `<div><div class="puces" data-per role="group" aria-label="Période">` + [['', 'Tout le match'], ...ls.map(p => [String(p.periodDescriptor.number), nomPeriode(p.periodDescriptor)])]
+    .map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${st.per === v}">${l}</button>`).join('') +
+    `</div><p class="note" style="margin:6px 0 0">${st.per ? `Carte des tirs, comparaison et fil : ${['1re', '2e', '3e'][st.per - 1] ? ['1re', '2e', '3e'][st.per - 1] + ' période' : 'prolongation'} seulement.` : 'Choisis une période pour filtrer la carte des tirs, la comparaison et le fil.'}</p></div>`;
 }
 
 function sectionAvant(g, D) {
@@ -285,10 +439,16 @@ function rendre() {
   const { d, g, D } = dernier;
   rendreTete(g);
   const commence = !A_VENIR.includes(g.st);
-  $('contenu').innerHTML = (commence ? sectionPeriodes(d, g) + `<div class="duo">${sectionCarte(d, g)}${sectionStats(d, g)}</div>` + `<div class="duo">${sectionFil(d, g)}<div>${sectionGardiens(d, g)}</div></div>` : sectionAvant(g, D)) +
-    sectionModele(d, g, D);
+  $('contenu').innerHTML = (commence ? sectionPeriodes(d, g) + sectionEtoiles(d, g) + sectionTAB(d, g) + choixPeriode(d) + `<div class="duo">${sectionCarte(d, g)}${sectionStats(d, g)}</div>` + `<div class="duo">${sectionFil(d, g)}<div>${sectionGardiens(d, g)}</div></div>` : sectionAvant(g, D)) +
+    sectionCompo(d, g) + sectionModele(d, g, D);
   $('contenu').style.display = 'grid'; $('contenu').style.gap = '24px';
-  const t = $('t-modele'); if (t) rendreTriable(t);
+  const t = $('t-modele');
+  if (t) { // tri choisi gardé d'un rafraîchissement à l'autre (toutes les 30 s en direct)
+    rendreTriable(t);
+    const th = st.tri && t.tHead.rows[0].cells[st.tri[0]];
+    if (th) { th.firstChild.click(); if (!st.tri[1]) th.firstChild.click(); }
+    t.tHead.addEventListener('click', e => { const c = e.target.closest('th'); if (c) st.tri = [c.cellIndex, c.getAttribute('aria-sort') === 'descending']; });
+  }
   if ($('g-tirs')) dessinerTirs(d, g);
 }
 let graphe;
@@ -315,7 +475,9 @@ async function charger(silencieux) {
   let message = '';
   try {
     const d = await chargerDirect();
-    dernier = { d, g: depuisDirect(d), D };
+    const g0 = depuisDirect(d);
+    await Promise.all([g0.a.ab, g0.h.ab].map(ab => chargerCompo(ab, g0.t).catch(() => null)));
+    dernier = { d, g: g0, D };
     $('stamp').textContent = `Source : API NHL (via relais) · actualisé à ${maintenantParis()} (heure de Paris). Probas : robot, ${D?.updated || '?'}.`;
   } catch (e) {
     const g = D && depuisRobot(D);
@@ -332,13 +494,15 @@ async function charger(silencieux) {
   rendre();
   // Rafraîchissement : 30 s pendant un match en cours (ou si le direct est en panne), page visible
   const g = dernier.g;
-  if (directDisponible() && (DIRECT.includes(g.st) || (g.robot && !FINI.includes(g.st) && !A_VENIR.includes(g.st)) || (message && !FINI.includes(g.st))))
+  const bientot = A_VENIR.includes(g.st) && Date.parse(g.t) - Date.now() < 90 * 60e3;   // coup d'envoi dans moins de 1 h 30 : on guette la composition
+  if (directDisponible() && (DIRECT.includes(g.st) || bientot || (g.robot && !FINI.includes(g.st) && !A_VENIR.includes(g.st)) || (message && !FINI.includes(g.st))))
     st.minuteur = setTimeout(() => document.visibilityState === 'visible' ? charger(true) : (st.attente = true), 30000);
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.attente) { st.attente = false; charger(true); } });
 document.addEventListener('click', e => {
-  const b = e.target.closest('#marche button, #filtre button, #tout'); if (!b || !dernier) return;
-  if (b.id === 'tout') st.tout = !st.tout; else if (b.dataset.m) st.m = b.dataset.m; else st.filtre = b.dataset.f;
+  const b = e.target.closest('#marche button, #filtre button, #tout, [data-eq] button, [data-per] button'); if (!b || !dernier) return;
+  const eq = b.parentElement.dataset.eq;
+  if (b.parentElement.hasAttribute('data-per')) st.per = b.dataset.v; else if (eq) st[eq] = b.dataset.v; else if (b.id === 'tout') st.tout = !st.tout; else if (b.dataset.m) st.m = b.dataset.m; else st.filtre = b.dataset.f;
   rendre();
 });
 surChangementTheme(() => dernier && rendre());

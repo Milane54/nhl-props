@@ -1,13 +1,12 @@
 name: Recalcul du modèle sur la saison
 
-# Lancé à la main seulement (bouton « Run workflow ») : relit les feuilles de match de la saison (API NHL gratuite)
+# Lancé chaque lundi (ou à la main) : relit les feuilles de match de la saison (API NHL gratuite)
 # et recalcule le modèle avec les stats connues avant chaque jour. Écrit uniquement docs/backtest.json :
 # ne touche ni aux cotes, ni à data.json, ni à picks.json.
 on:
-  workflow_dispatch: {}
-  push:                    # TEMPORAIRE (test sur la branche), retiré avant la mise en ligne
-    branches: [claude/nifty-pasteur-r3skjx]
-    paths: [.github/workflows/backtest.yml, scripts/backtest.py]
+  schedule:
+    - cron: "23 10 * * 1"   # chaque lundi à 10h23 UTC (11h23 à Paris en hiver), hors des passages du robot horaire
+  workflow_dispatch: {}     # bouton « Run workflow » pour relancer à la main
 
 permissions:
   contents: write

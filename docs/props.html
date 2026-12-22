@@ -17,6 +17,7 @@
 /* Couleurs, polices et composants : css/theme.css (charte). Ici seulement la mise en page propre à la page Props. */
 h2{font-size:30px;margin-bottom:12px}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+#tbl a.lj{color:inherit;text-decoration:none}#tbl a.lj:hover b,#tbl a.lj:focus-visible b{color:var(--blue);text-decoration:underline}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -229,7 +230,7 @@ function renderTable(){
     $('match').innerHTML=`<span class="num">${esc(T[g.a].n)} @ ${esc(T[g.h].n)}</span><span>${esc(when(g.t))}${started(g)?' · '+esc(etat(g)):''} · bilans ${rec(g.a)} / ${rec(g.h)} · gardiens probables : ${esc(goalie(g.a))} / ${esc(goalie(g.h))}</span>`}
   const mx=Math.max(...r.map(x=>x[m]),.01);
   $('tbl').tBodies[0].innerHTML=r.map(x=>{const p=x.pl,id=x.ab+'|'+p[0];const toi=`${Math.floor(p[7]/60)}:${String(p[7]%60).padStart(2,'0')}`;
-    return `<tr data-id="${esc(id)}" class="${st.sel===id?'sel':''}"><td><b>${suivi(x)?'★ ':''}${esc(p[0])}</b><small>${esc(x.ab)} ${x.home?'vs':'@'} ${esc(x.opp)} · ${esc(p[1])}</small></td><td><span class="pc"><i class="barre-proba ${classeProba(x[m])}" style="width:${Math.round(x[m]/mx*52)}px"></i><span class="proba ${classeProba(x[m])}">${pct(x[m])}</span></span>${x.src==='pre'?'<small>avant-match</small>':x.src==='after'?'<small>calculée après le début</small>':''}</td><td>${(1/x[m]).toFixed(2)}</td><td>${m==='g'&&x.bk?coteBk(x):''}</td><td>${x.spg.toFixed(1)}</td><td>${toi}</td><td>${p[3]} en ${p[2]} m</td><td>${p[8]}</td><td>${resultat(x,m)}</td></tr>`}).join('')||`<tr><td colspan="9" class="empty">${st.fav?'Aucun joueur suivi parmi ces matchs. Touche « ☆ Suivre » sur une fiche équipe ou joueur pour en ajouter.':'Aucun joueur.'}</td></tr>`;
+    return `<tr data-id="${esc(id)}" class="${st.sel===id?'sel':''}"><td><a class="lj" href="joueur.html?id=${encodeURIComponent(p[9])}" title="Fiche du joueur"><b>${suivi(x)?'★ ':''}${esc(p[0])}</b></a><small>${esc(x.ab)} ${x.home?'vs':'@'} ${esc(x.opp)} · ${esc(p[1])}</small></td><td><span class="pc"><i class="barre-proba ${classeProba(x[m])}" style="width:${Math.round(x[m]/mx*52)}px"></i><span class="proba ${classeProba(x[m])}">${pct(x[m])}</span></span>${x.src==='pre'?'<small>avant-match</small>':x.src==='after'?'<small>calculée après le début</small>':''}</td><td>${(1/x[m]).toFixed(2)}</td><td>${m==='g'&&x.bk?coteBk(x):''}</td><td>${x.spg.toFixed(1)}</td><td>${toi}</td><td>${p[3]} en ${p[2]} m</td><td>${p[8]}</td><td>${resultat(x,m)}</td></tr>`}).join('')||`<tr><td colspan="9" class="empty">${st.fav?'Aucun joueur suivi parmi ces matchs. Touche « ☆ Suivre » sur une fiche équipe ou joueur pour en ajouter.':'Aucun joueur.'}</td></tr>`;
 }
 // Cellule « Cote bookmaker » : badge « valeur » si P(modèle) − proba implicite moyenne du marché ≥ 5 points,
 // texte atténué si ≤ −5 points (charte « Valeur »)
@@ -285,6 +286,7 @@ function renderHist(){
 }
 
 document.addEventListener('click',async e=>{
+  if(e.target.closest('a.lj'))return; // nom du joueur : ouvre sa fiche
   const b=e.target.closest('button,tr[data-id]');if(!b)return;
   if(b.closest('#days')){st.day=+b.dataset.i;st.game=-1;build();renderDays();renderGames();renderTable();return}
   if(b.closest('#games')){st.game=+b.dataset.i;renderGames();renderTable();return}

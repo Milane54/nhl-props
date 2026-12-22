@@ -38,6 +38,9 @@ header .puces button{background:transparent}
 .buts .t{color:var(--mute);font-variant-numeric:tabular-nums;min-width:6.5em}
 .buts .badge{font-size:12px}
 .vide{color:var(--mute);text-align:center;padding:32px 0}
+.mesfav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;font-size:15px}
+.mesfav a{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);text-decoration:none;font-weight:600}
+.mesfav a:hover{border-color:var(--blue)}
 </style>
 </head>
 <body>
@@ -51,6 +54,7 @@ header .puces button{background:transparent}
 
 <main class="wrap zone">
   <div id="etat" aria-live="polite"></div>
+  <div id="mesfav"></div>
   <div class="grille" id="matchs" aria-busy="true"></div>
   <p class="note">Heures de Paris. Un « jour » suit le calendrier de la NHL (heure de New York) : les matchs de 1 h ou 2 h du matin à Paris sont rangés avec ceux de la veille au soir.</p>
 </main>
@@ -113,7 +117,7 @@ function carte(m) {
     : `<li><span class="rond" aria-hidden="true"></span><b>${esc(b.nom)}</b>${b.fois > 1 ? ` ×${b.fois}` : ''} <span class="mute">${esc(b.eq)}</span></li>`).join('') + '</ul>' : '';
   // Toute la carte mène à la fiche du match
   return `<a class="carte-match match" href="match.html?id=${encodeURIComponent(m.id)}" style="--eq-a:${c.a};--eq-h:${c.h}" aria-label="${esc(m.a.nom)} chez ${esc(m.h.nom)}, ${esc(texte)} : voir la fiche du match">` +
-    ligne(m.a, 'a', m.h) + ligne(m.h, 'h', m.a) + `<div class="info"><span class="etat ${cls}">${esc(texte)}</span>${tirs}</div>${buts}</a>`;
+    ligne(m.a, 'a', m.h) + ligne(m.h, 'h', m.a) + `<div class="info"><span class="etat ${cls}">${esc(texte)}</span>${favoris.equipe(m.a.ab) || favoris.equipe(m.h.ab) ? '<span class="badge">★ suivie</span>' : ''}${tirs}</div>${buts}</a>`;
 }
 
 /* --- Affichage --- */
@@ -122,9 +126,20 @@ function rendreJours() {
 }
 function rendre() {
   $('matchs').removeAttribute('aria-busy');
-  const tri = [...st.matchs].sort((x, y) => x.t.localeCompare(y.t));
+  // équipes suivies (favoris de l'appareil) en premier, puis par heure
+  const suivi = m => favoris.equipe(m.a.ab) || favoris.equipe(m.h.ab);
+  const tri = [...st.matchs].sort((x, y) => suivi(y) - suivi(x) || x.t.localeCompare(y.t));
+  rendreFavoris();
   $('matchs').innerHTML = tri.length ? tri.map(carte).join('') : `<p class="vide">Aucun match ce jour-là.</p>`;
 }
+// Bandeau « Mes favoris » : équipes et joueurs suivis (liens vers leurs fiches), seulement s'il y en a
+function rendreFavoris() {
+  const f = favoris.lire(), j = Object.entries(f.j);
+  $('mesfav').innerHTML = f.eq.length || j.length ? `<div class="mesfav"><b>★ Mes favoris</b>` +
+    f.eq.map(ab => `<a href="equipe.html?eq=${encodeURIComponent(ab)}">${pastilleEquipe(ab, couleursMatch(ab, ab, couleur('--card')).h)}${esc(ab)}</a>`).join('') +
+    j.map(([id, nom]) => `<a href="joueur.html?id=${encodeURIComponent(id)}">${esc(nom)}</a>`).join('') + `</div>` : '';
+}
+document.addEventListener('favoris', () => st.matchs.length && rendre());
 function squelettes() {
   $('matchs').setAttribute('aria-busy', 'true');
   $('matchs').innerHTML = Array(3).fill('<div class="carte" style="display:grid;gap:10px"><span class="squelette" style="width:55%;height:24px"></span><span class="squelette" style="width:55%;height:24px"></span><span class="squelette" style="width:35%"></span></div>').join('');

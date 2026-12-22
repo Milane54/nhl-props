@@ -70,6 +70,7 @@ section > h2{font-size:26px;margin:0 0 10px}
   <div class="haut"><a class="retour" href="classements.html">← Classements</a><button class="bouton-theme" type="button">Thème</button></div>
   <h1 id="titre"><span class="squelette" style="height:48px;width:60%"></span></h1>
   <p class="sous" id="sous"></p>
+  <div id="fav" style="margin-top:12px"></div>
   <div class="onglets" id="vues" role="tablist" aria-label="Rubrique">
     <button role="tab" data-v="resume">Résumé</button><button role="tab" data-v="calendrier">Calendrier</button><button role="tab" data-v="joueurs">Joueurs</button><button role="tab" data-v="ff">Face-à-face</button>
   </div>
@@ -127,6 +128,7 @@ const pts = b => 2 * b.v + b.p;
 function rendreTete(T) {
   const c = couleursMatch(EQ, EQ, couleur('--bg', document.querySelector('header'))).h;
   $('titre').innerHTML = `${pastilleEquipe(EQ, c)}<span>${esc(T.nom)}</span>`;
+  $('fav').innerHTML = boutonFavori('eq', EQ, T.nom);
   $('sous').innerHTML = [T.div ? `${T.dseq}<sup>e</sup> division ${esc(FR[T.div] || T.div)}` : '', T.conf ? `${T.cseq}<sup>e</sup> conférence ${esc(FR[T.conf] || T.conf)}` : '',
     `${T.w}-${T.l}-${T.ot} · ${T.pts} pts`].filter(Boolean).join(' · ');
   document.title = `${T.nom} · Fiche équipe`;

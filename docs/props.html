@@ -69,6 +69,7 @@ td b{font-weight:600}
 <div class="seg onglets" id="mkt"><button data-m="g" aria-pressed="true">Buteur</button><button data-m="a" aria-pressed="false">Passe</button><button data-m="p" aria-pressed="false">Point</button></div>
 <input type="search" id="q" placeholder="Chercher un joueur" aria-label="Chercher un joueur">
 <label><input type="checkbox" id="nod"> Sans défenseurs</label>
+<label><input type="checkbox" id="mesfav"> ★ Mes favoris</label>
 </div>
 <div class="match" id="match"></div>
 <table class="tableau stack" id="tbl"><thead><tr><th>Joueur</th><th>Proba</th><th>Cote juste</th><th>Cote bookmaker</th><th>Tirs/m</th><th>Temps de glace</th><th>Buts saison</th><th>Buts PP</th><th>Résultat</th></tr></thead><tbody></tbody></table>
@@ -162,7 +163,7 @@ const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct=x=>Math.round(x*100)+' %';
 const cle=n=>{const p=n.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\./g,' ').split(/\s+/).filter(Boolean);return p.length>1?p[0][0]+' '+p.slice(1).join(' '):p.join('')};
-const st={day:0,game:-1,m:'g',am:'g',q:'',nod:false,sel:null,hm:'g'};
+const st={day:0,game:-1,m:'g',am:'g',q:'',nod:false,fav:false,sel:null,hm:'g'};
 let D,T,AV,LG,rows=[],pronos=[];
 
 function prep(){
@@ -217,16 +218,18 @@ function renderGames(){
   gs.map((g,i)=>{const c=couleursMatch(g.a,g.h,fond);
     return `<button class="g carte-match" data-i="${i}" aria-pressed="${st.game===i}" style="--eq-a:${c.a};--eq-h:${c.h}" aria-label="${esc(g.a)} à ${esc(g.h)}, ${esc(etat(g))}"><span class="eq">${pastilleEquipe(g.a,c.a)}${esc(g.a)}</span><span class="eq">${pastilleEquipe(g.h,c.h)}<span class="mute">@</span>${esc(g.h)}</span><span class="info"><span class="etat ${classeEtat(g)}">${esc(etat(g))}</span></span></button>`}).join('');
 }
+// Joueur suivi (favoris de l'appareil) : le joueur lui-même ou son équipe
+const suivi=x=>favoris.joueur(x.pl[9])||favoris.equipe(x.ab);
 function renderTable(){
   const m=st.m,q=st.q.toLowerCase();
-  let r=rows.filter(x=>(st.game<0||x.gi===st.game)&&(!st.nod||x.pl[1]!=='D')&&(!q||x.pl[0].toLowerCase().includes(q)));
+  let r=rows.filter(x=>(st.game<0||x.gi===st.game)&&(!st.nod||x.pl[1]!=='D')&&(!q||x.pl[0].toLowerCase().includes(q))&&(!st.fav||suivi(x)));
   r.sort((a,b)=>b[m]-a[m]);if(st.game<0)r=r.slice(0,40);
   if(st.game<0){$('match').innerHTML=`<span class="num">Les 40 meilleures probabilités</span><span>tous les matchs du jour</span>`}
   else{const g=D.days[st.day].games[st.game];
     $('match').innerHTML=`<span class="num">${esc(T[g.a].n)} @ ${esc(T[g.h].n)}</span><span>${esc(when(g.t))}${started(g)?' · '+esc(etat(g)):''} · bilans ${rec(g.a)} / ${rec(g.h)} · gardiens probables : ${esc(goalie(g.a))} / ${esc(goalie(g.h))}</span>`}
   const mx=Math.max(...r.map(x=>x[m]),.01);
   $('tbl').tBodies[0].innerHTML=r.map(x=>{const p=x.pl,id=x.ab+'|'+p[0];const toi=`${Math.floor(p[7]/60)}:${String(p[7]%60).padStart(2,'0')}`;
-    return `<tr data-id="${esc(id)}" class="${st.sel===id?'sel':''}"><td><b>${esc(p[0])}</b><small>${esc(x.ab)} ${x.home?'vs':'@'} ${esc(x.opp)} · ${esc(p[1])}</small></td><td><span class="pc"><i class="barre-proba ${classeProba(x[m])}" style="width:${Math.round(x[m]/mx*52)}px"></i><span class="proba ${classeProba(x[m])}">${pct(x[m])}</span></span>${x.src==='pre'?'<small>avant-match</small>':x.src==='after'?'<small>calculée après le début</small>':''}</td><td>${(1/x[m]).toFixed(2)}</td><td>${m==='g'&&x.bk?coteBk(x):''}</td><td>${x.spg.toFixed(1)}</td><td>${toi}</td><td>${p[3]} en ${p[2]} m</td><td>${p[8]}</td><td>${resultat(x,m)}</td></tr>`}).join('')||`<tr><td colspan="9" class="empty">Aucun joueur.</td></tr>`;
+    return `<tr data-id="${esc(id)}" class="${st.sel===id?'sel':''}"><td><b>${suivi(x)?'★ ':''}${esc(p[0])}</b><small>${esc(x.ab)} ${x.home?'vs':'@'} ${esc(x.opp)} · ${esc(p[1])}</small></td><td><span class="pc"><i class="barre-proba ${classeProba(x[m])}" style="width:${Math.round(x[m]/mx*52)}px"></i><span class="proba ${classeProba(x[m])}">${pct(x[m])}</span></span>${x.src==='pre'?'<small>avant-match</small>':x.src==='after'?'<small>calculée après le début</small>':''}</td><td>${(1/x[m]).toFixed(2)}</td><td>${m==='g'&&x.bk?coteBk(x):''}</td><td>${x.spg.toFixed(1)}</td><td>${toi}</td><td>${p[3]} en ${p[2]} m</td><td>${p[8]}</td><td>${resultat(x,m)}</td></tr>`}).join('')||`<tr><td colspan="9" class="empty">${st.fav?'Aucun joueur suivi parmi ces matchs. Touche « ☆ Suivre » sur une fiche équipe ou joueur pour en ajouter.':'Aucun joueur.'}</td></tr>`;
 }
 // Cellule « Cote bookmaker » : badge « valeur » si P(modèle) − proba implicite moyenne du marché ≥ 5 points,
 // texte atténué si ≤ −5 points (charte « Valeur »)
@@ -292,6 +295,7 @@ document.addEventListener('click',async e=>{
 });
 $('q').addEventListener('input',e=>{st.q=e.target.value;renderTable()});
 $('nod').addEventListener('change',e=>{st.nod=e.target.checked;renderTable()});
+$('mesfav').addEventListener('change',e=>{st.fav=e.target.checked;renderTable()});
 $('odds').addEventListener('input',renderAna);
 
 (async()=>{

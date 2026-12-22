@@ -315,3 +315,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mouvements .badge a { color: var(--blue); font-weight: 600; }
 .mouvements small { color: var(--mute); }
 @media (min-width: 640px) { .mouvements li { grid-template-columns: 6.2em 1fr auto; } .mouvements li .badge { grid-column: 3; } .mouvements li.sans-nom .badge { grid-column: 2; } }
+
+/* Bouton favori ☆ / ★ (fiche équipe, fiche joueur) : favoris gardés sur l'appareil */
+.bouton-fav { min-height: 44px; padding: 0 16px; border-radius: var(--r-pastille); border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  font: 600 15px var(--f-texte); cursor: pointer; transition: background .15s, color .15s; }
+.bouton-fav[aria-pressed=true] { background: var(--blue); border-color: var(--blue); color: var(--on-accent); }
+@media (prefers-reduced-motion: reduce) { .bouton-fav { transition: none; } }

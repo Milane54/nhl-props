@@ -187,7 +187,7 @@ function alertes(g) {
 /* ------------------------------------------------------------------ en-tête */
 function etat(g) {
   if (FINI.includes(g.st)) return ['termine', 'Terminé' + (g.issue === 'OT' ? ' (prol.)' : g.issue === 'SO' ? ' (t.a.b.)' : '')];
-  if (A_VENIR.includes(g.st)) return ['a-venir', `À venir · ${heureParis(g.t)}`];
+  if (A_VENIR.includes(g.st)) return ['a-venir', `À venir · ${quandParis(g.t)}`];
   if (g.robot) return ['direct', 'En cours · au dernier passage du robot'];
   return ['direct', `${nomPeriode(g.per)} · ${g.horloge?.inIntermission ? 'Entracte' : g.horloge?.timeRemaining || ''}`];
 }

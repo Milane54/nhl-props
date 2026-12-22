@@ -29,6 +29,13 @@
     return ny; // format AAAA-MM-JJ
   };
   window.heureParis = iso => new Date(iso).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
+  // Heure de Paris avec le jour quand le match a lieu chez nous le lendemain du jour NHL (New York) :
+  // « 01:00 » un mardi à New York → « mer. 01:00 » à Paris.
+  window.quandParis = iso => {
+    const d = new Date(iso), j = z => d.toLocaleDateString('en-CA', { timeZone: z });
+    return j('Europe/Paris') === j('America/New_York') ? heureParis(iso)
+      : d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short' }) + ' ' + heureParis(iso);
+  };
   window.jourParis = date => new Date(date + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
   window.maintenantParis = () => new Date().toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' });
 })();

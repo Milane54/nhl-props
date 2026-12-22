@@ -54,6 +54,7 @@ section > h2{font-size:26px;margin:0 0 10px}
 .marches div{background:var(--card-2);border-radius:var(--r-bouton);padding:10px;display:grid;gap:4px;justify-items:start}
 .marches small{color:var(--mute);font-size:13px}
 .marches .proba{font-size:20px}
+.resume{margin:0 0 10px;font-size:15px}
 </style>
 </head>
 <body>
@@ -199,14 +200,75 @@ function sectionPronos(P) {
 // Mouvements d'effectif détectés pour ce joueur : section affichée seulement s'il y en a
 const mouvementsJoueur = T => { const l = (T?.mouvements || []).filter(m => String(m.pid) === ID); return l.length ? sectionMouvements(T, l, null) : ''; };
 
+/* ---------------------------------------------------------------- cote buteur match après match (Lot 5b)
+   Archive du robot (archives/AAAA-MM.json, depuis le 20/12/2026) + matchs terminés encore dans data.json.
+   Une seule cote relevée par match (meilleure cote US, quelques heures avant le coup d'envoi) : on compare d'un match à l'autre. */
+const DEBUT_ARCHIVE = '2026-12';
+async function historiqueCotes(D) {
+  const fin = (D?.days?.[0]?.date || new Date().toISOString()).slice(0, 7), mois = [];
+  for (let m = DEBUT_ARCHIVE; m <= fin && mois.length < 12; ) { mois.push(m); const [a, b] = m.split('-').map(Number); m = b === 12 ? `${a + 1}-01` : `${a}-${String(b + 1).padStart(2, '0')}`; }
+  const A = Object.assign({}, ...await Promise.all(mois.map(m => fetch(`archives/${m}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({})))));
+  // matchs terminés encore dans data.json et pas encore archivés
+  for (const d of [...(D?.days || []), D?.veille].filter(Boolean)) for (const g of d.games || []) {
+    const k = String(g.id), r = D.res?.[k];
+    if (!A[k] && r && D.pre?.[k]) A[k] = { d: d.date, t: g.t, a: g.a, h: g.h, s: r.s, pre: D.pre[k], odds: D.odds?.[k] || {}, pl: r.pl };
+  }
+  return A;
+}
+function sectionCotes(H, J) {
+  if (!H || J.poste === 'G') return '';
+  const k = cle(J.nomCourt || '');
+  const L = Object.entries(H).filter(([, m]) => m.pre?.[ID]).map(([id, m]) => {
+    const o = m.odds?.[k], dom = J.eq ? m.h === J.eq : null, r = m.pl?.[ID];
+    return { id, d: m.d, adv: dom === null ? `${m.a}-${m.h}` : dom ? m.a : m.h, dom, p: m.pre[ID][0], cote: o?.[0], mkt: o?.[1], buts: r ? r[0] : null };
+  }).sort((x, y) => y.d.localeCompare(x.d));
+  if (!L.length) return `<section><h2>Cote buteur match après match</h2><p class="note">Pas encore de match archivé pour ce joueur : l'archive des probas et des cotes a commencé le 20/12/2026 et se remplit à chaque match.</p></section>`;
+  const avec = L.filter(x => x.cote);
+  // tendance : dernière cote relevée contre la moyenne des précédentes (au moins 2 précédentes)
+  let tendance = '';
+  if (avec.length >= 3) {
+    const der = avec[0].cote, moy = avec.slice(1).reduce((s, x) => s + x.cote, 0) / (avec.length - 1), e = (der - moy) / moy;
+    tendance = `<p class="resume">Dernière cote buteur <b>${nb(der, 2)}</b> contre <b>${nb(moy, 2)}</b> en moyenne sur ses ${avec.length - 1} matchs précédents : ` +
+      (Math.abs(e) < .05 ? 'stable.' : e > 0 ? `cote en hausse (+${Math.round(e * 100)} %) : les bookmakers le voient moins souvent buteur.` : `cote en baisse (${Math.round(e * 100)} %) : les bookmakers le voient plus souvent buteur.`) + '</p>';
+  }
+  const lignes = L.slice(0, 10).map(x => {
+    const ecart = x.mkt != null ? x.p - x.mkt : null;
+    const reel = x.buts == null ? '<span class="badge absent">absent</span>' : x.buts ? `<span class="badge reussi">✓ ${x.buts}</span>` : '<span class="badge rate">✗ 0</span>';
+    const marche = x.mkt != null ? `marché ${pct(x.mkt, 0)}${ecart >= .05 ? ' <span class="badge valeur">valeur</span>' : ''}` : '';
+    return `<tr><td><a href="match.html?id=${encodeURIComponent(x.id)}"><b>${esc(jourCourt(x.d))}</b></a><small>${x.dom === null ? esc(x.adv) : `${x.dom ? 'vs' : '@'} ${esc(x.adv)}`}</small></td>` +
+      `<td><span class="proba ${classeProba(x.p)}">${pct(x.p, 0)}</span></td><td>${x.cote ? `<b>${nb(x.cote, 2)}</b>` : '<span class="mute">–</span>'}${marche ? `<small class="mob">${marche}</small>` : ''}</td>` +
+      `<td class="d">${x.mkt != null ? pct(x.mkt, 0) : '–'}</td><td class="d">${ecart != null ? `<span class="${ecart <= -.05 ? 'mute' : ''}">${ecart > 0 ? '+' : ''}${Math.round(ecart * 100)} pts</span>${ecart >= .05 ? ' <span class="badge valeur">valeur</span>' : ''}` : '–'}</td><td>${reel}</td></tr>`;
+  }).join('');
+  return `<section><h2>Cote buteur match après match</h2>${tendance}` +
+    (avec.length >= 2 ? `<div class="graph" style="margin-bottom:12px"><canvas id="g-cotes" aria-label="Proba de but du modèle et du marché à chacun de ses derniers matchs"></canvas></div>` : '') +
+    `<div class="scroll"><table class="tableau t"><thead><tr><th>Match</th><th>Modèle</th><th>Cote US</th><th class="d">Marché</th><th class="d">Écart</th><th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>` +
+    `<p class="note">Modèle = proba de but figée avant le match. Cote US = meilleure cote buteur d'un bookmaker américain, relevée une fois par match quelques heures avant (pas accessible depuis la France) ; marché = proba implicite moyenne. « valeur » = modèle au moins 5 points au-dessus du marché. Archive depuis le 20/12/2026.</p></section>`;
+}
+function grapheCotes(H, J) {
+  const c = $('g-cotes'); if (!c) return;
+  const k = cle(J.nomCourt || '');
+  const L = Object.values(H).filter(m => m.pre?.[ID]).sort((x, y) => x.d.localeCompare(y.d)).slice(-15);
+  const pts = v => v == null ? null : +(v * 100).toFixed(1);
+  graphique(c, () => ({
+    type: 'line',
+    data: { labels: L.map(m => jourCourt(m.d)), datasets: [
+      { label: 'Modèle', data: L.map(m => pts(m.pre[ID][0])), borderColor: couleur('--model'), backgroundColor: couleur('--model'), tension: .2, spanGaps: true },
+      { label: 'Marché (bookmakers)', data: L.map(m => pts(m.odds?.[k]?.[1])), borderColor: couleur('--market'), backgroundColor: couleur('--market'), tension: .2, spanGaps: true },
+      { label: 'A marqué', data: L.map(m => (m.pl?.[ID]?.[0] || 0) > 0 ? pts(m.pre[ID][0]) : null), type: 'scatter', pointStyle: 'rectRot', pointRadius: 7, borderColor: couleur('--red'), backgroundColor: couleur('--red') }] },
+    options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { callback: v => v + ' %' } } },
+      plugins: { tooltip: { callbacks: { label: it => `${it.dataset.label} : ${it.parsed.y} %` + (it.datasetIndex === 1 && L[it.dataIndex].odds?.[k] ? ` (cote ${nb(L[it.dataIndex].odds[k][0], 2)})` : '') } } } },
+  }));
+}
+
 /* ---------------------------------------------------------------- assemblage */
 let donnees = null;
 function rendre() {
-  const { J, D, P, TR } = donnees;
+  const { J, D, P, TR, H } = donnees;
   fond = couleur('--card');
   rendreTete(J);
-  $('contenu').innerHTML = sectionProbas(D, J) + sectionSaison(J) + sectionDerniers(J) + sectionPronos(P) + mouvementsJoueur(TR) + sectionCarriere(J);
+  $('contenu').innerHTML = sectionProbas(D, J) + sectionSaison(J) + sectionDerniers(J) + sectionCotes(H, J) + sectionPronos(P) + mouvementsJoueur(TR) + sectionCarriere(J);
   graphe(J);
+  if (H) grapheCotes(H, J);
 }
 function depuisAPI(L, G) {
   const nom = `${L.firstName?.default} ${L.lastName?.default}`;
@@ -242,7 +304,7 @@ async function charger() {
     $('stamp').textContent = `Source : robot (API NHL)${D ? ` · mis à jour le ${D.updated} (heure de Paris)` : ''}.`;
   }
   $('etat').innerHTML = message;
-  donnees = { J, D, P, TR };
+  donnees = { J, D, P, TR, H: await historiqueCotes(D).catch(() => null) };
   rendre();
 }
 surChangementTheme(() => donnees && rendre());

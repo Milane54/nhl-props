@@ -41,6 +41,7 @@ header .puces button{background:transparent}
 .mesfav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;font-size:15px}
 .mesfav a{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);text-decoration:none;font-weight:600}
 .mesfav a:hover{border-color:var(--blue)}
+.note-jours{flex-basis:100%;margin:4px 0 0;font-size:13px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -101,7 +102,7 @@ function etat(m) {
     const h = m.horloge || {};
     return ['direct', `${nomPeriode(m.per)} · ${h.inIntermission ? 'Entracte' : (h.timeRemaining || '')}`];
   }
-  return ['a-venir', `À venir · ${heureParis(m.t)}`];
+  return ['a-venir', `À venir · ${quandParis(m.t)}`];
 }
 const FORCE = { pp: 'supériorité', sh: 'infériorité' };
 
@@ -122,7 +123,8 @@ function carte(m) {
 
 /* --- Affichage --- */
 function rendreJours() {
-  $('jours').innerHTML = JOURS.map(([d, l]) => `<button type="button" data-j="${d}" aria-pressed="${d === st.j}">${l} · ${esc(jourParis(jourNHL(d)))}</button>`).join('');
+  $('jours').innerHTML = JOURS.map(([d, l]) => `<button type="button" data-j="${d}" aria-pressed="${d === st.j}">${l} · ${esc(jourParis(jourNHL(d)))}</button>`).join('') +
+    `<p class="note-jours">Jour NHL = date en Amérique. En heure de Paris, la plupart des matchs se jouent dans la nuit suivante : l'heure indique alors le jour (ex. « mer. 01:00 »).</p>`;
 }
 function rendre() {
   $('matchs').removeAttribute('aria-busy');

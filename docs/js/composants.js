@@ -110,4 +110,38 @@
     const pied = document.querySelector('.pied');
     if (pied && !pied.querySelector('a[href="installer.html"]')) pied.insertAdjacentHTML('beforeend', ' · <a href="installer.html">📲 Installer l\'appli</a>');
   });
+
+  /* --- Favoris : équipes et joueurs suivis, gardés UNIQUEMENT sur cet appareil (localStorage, pas de compte, pas de serveur) ---
+     favoris.equipe(ab) / favoris.joueur(id) : suivi ou non ; favoris.lire() = {eq: ['TOR'], j: {'8478402': 'C. McDavid'}}
+     boutonFavori('eq', 'TOR', 'Maple Leafs') ou boutonFavori('j', 8478402, 'C. McDavid') : bouton ☆ / ★ ;
+     à chaque changement, l'évènement « favoris » est envoyé à la page (document) pour qu'elle se redessine. */
+  const CLE_FAV = 'favoris';
+  const lireFav = () => { try { const f = JSON.parse(localStorage.getItem(CLE_FAV)) || {}; return { eq: Array.isArray(f.eq) ? f.eq : [], j: f.j && typeof f.j === 'object' ? f.j : {} }; } catch { return { eq: [], j: {} }; } };
+  window.favoris = {
+    lire: lireFav,
+    equipe: ab => lireFav().eq.includes(ab),
+    joueur: id => String(id) in lireFav().j,
+    basculer(type, id, nom) {
+      const f = lireFav(); id = String(id);
+      if (type === 'eq') f.eq = f.eq.includes(id) ? f.eq.filter(x => x !== id) : [...f.eq, id].sort();
+      else if (id in f.j) delete f.j[id]; else f.j[id] = nom || id;
+      try { localStorage.setItem(CLE_FAV, JSON.stringify(f)); } catch {}
+      document.dispatchEvent(new CustomEvent('favoris'));
+    },
+  };
+  const texteFav = (type, oui) => oui ? (type === 'eq' ? '★ Équipe suivie' : '★ Joueur suivi') : '☆ Suivre';
+  window.boutonFavori = (type, id, nom) => {
+    const oui = type === 'eq' ? favoris.equipe(String(id)) : favoris.joueur(id);
+    return `<button type="button" class="bouton-fav" data-fav="${type}" data-id="${echap(String(id))}" data-nom="${echap(nom || '')}" aria-pressed="${oui}" aria-label="${oui ? 'Ne plus suivre' : 'Suivre'} ${echap(nom || String(id))}">${texteFav(type, oui)}</button>`;
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.bouton-fav'); if (!b) return;
+    e.preventDefault();
+    favoris.basculer(b.dataset.fav, b.dataset.id, b.dataset.nom);
+    for (const x of document.querySelectorAll(`.bouton-fav[data-fav="${b.dataset.fav}"][data-id="${CSS.escape(b.dataset.id)}"]`)) {
+      const oui = b.dataset.fav === 'eq' ? favoris.equipe(x.dataset.id) : favoris.joueur(x.dataset.id);
+      x.setAttribute('aria-pressed', oui); x.textContent = texteFav(x.dataset.fav, oui);
+      x.setAttribute('aria-label', `${oui ? 'Ne plus suivre' : 'Suivre'} ${x.dataset.nom || x.dataset.id}`);
+    }
+  });
 })();

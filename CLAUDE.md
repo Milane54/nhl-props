@@ -40,6 +40,7 @@ tests/                         test_update.py (robot hors-ligne, sur fixtures/da
 docs/js/vendor/chart.umd.min.js  Chart.js 4.6.3 hébergé dans le dépôt (MIT)
 scripts/verif_charte.py        Vérifie contrastes (≥ 4,5:1) et absence de couleur en dur
 docs/data.json                 Données du jour (généré, ne pas éditer à la main)
+docs/archives/AAAA-MM.json     Archive des matchs terminés depuis le 22/12/2026 (généré par le robot, ne pas éditer à la main) : lue par la fiche match quand le match n'est plus dans data.json
 docs/transactions.json         Mouvements d'effectif détectés (généré par le robot, ne pas éditer à la main)
 docs/picks.json                Historique des pronos (généré, ne pas éditer à la main)
 docs/.nojekyll                 Désactive Jekyll sur Pages
@@ -58,14 +59,14 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
 3. Cotes : The Odds API, marché `player_goal_scorer_anytime`, région `us`, 1 appel par match du jour, une seule fois par match (cache dans `data.json` → `odds`).
    Garde-fous (constantes en tête de `cotes()`) : seulement les matchs pas commencés qui débutent dans moins de 6 h (`FENETRE_COTES`), au plus 2 appels payants par match si les cotes ne sont pas encore publiées (`ESSAIS_MAX`, compteur `oddsTry`), aucun appel sous 15 crédits restants (`RESERVE_CREDITS`). `/events` n'est appelé que s'il reste un match à chercher.
    Conso estimée : ≈ 220 crédits/mois (≈ 7 matchs/jour × 1), pire cas ≈ 460 (2 essais pour chaque match). Clé de correspondance des noms : `cle()` (« C. McDavid » → « c mcdavid »).
-4. L'Action commite `docs/data.json`, `docs/picks.json` et `docs/transactions.json` (« Données NHL AAAA-MM-JJ ») ; Pages republie `docs/`.
+4. L'Action commite `docs/data.json`, `docs/picks.json`, `docs/transactions.json` et `docs/archives/` (« Données NHL AAAA-MM-JJ ») ; Pages republie `docs/`.
 
 ## Formats
 `data.json` : `{odds, updated, standingsDate, days, veille, teams, cs, pre, res, credits, oddsTry, der, ligue}`
 - `days[].games[]` = `{id, t, a, h, st, sa?, sh?}` : `st` état NHL (FUT/PRE à venir, LIVE/CRIT en cours, OFF/FINAL terminé), `sa`/`sh` score extérieur/domicile
 - `veille` = `{date, games}` : matchs du jour NHL précédent (même format que `days[].games[]`, via `/score/{date}`), pour la page Matchs en mode secours. Les `pre`, `res`, `odds` d'hier sont gardés un jour de plus.
 - `pre[gameId][playerId]` = `[P(but), P(passe), P(point)]` figées avant le début du match (plus recalculées ensuite)
-- `res[gameId]` = `{s: [score ext, score dom], pl: {playerId: [buts, passes]}}` pour les matchs terminés
+- `res[gameId]` = `{s: [score ext, score dom], pl: {playerId: [buts, passes]}, n?: {playerId: [nom, équipe]}}` pour les matchs terminés (`n` depuis le Lot 5a, lu dans la feuille de match)
 - `credits` = `{left, used, at}` lus dans les en-têtes de The Odds API
 - `oddsTry[gameId]` = nombre d'appels payants déjà faits pour ce match (max 2)
 - `der[EQ]` = `{jour, id, date, pl}` : dernier match terminé de l'équipe avant aujourd'hui et joueurs alignés (`pl`, playerIds), pour les équipes qui jouent aujourd'hui. Calculé une fois par jour (`/club-schedule-season/{EQ}/now` + boxscore, gratuits), relu ensuite.
@@ -74,6 +75,8 @@ docs/.nojekyll                 Désactive Jekyll sur Pages
 - `cs[EQ].sk` = `[nom, poste, matchs, buts, passes, points, tirs, temps_glace_s, buts_PP, playerId]`
 - `cs[EQ].go` = `[nom, titularisations, %arrêts]`
 - `odds[gameId][cle_nom]` = `[meilleure_cote, proba_implicite_moyenne, nb_bookmakers]`
+
+`archives/AAAA-MM.json` (Lot 5a, mois du jour NHL) = `{gameId: {d, t, a, h, s, pre, odds, pl, n}}` : jour NHL, heure de début, équipes, score, probas figées, cotes relevées, buts/passes et noms des joueurs. Écrit par `archiver()` à chaque passage pour les matchs terminés de data.json (aucun appel en plus), jamais effacé. Fiche match : si le match n'est pas dans data.json, `depuisArchive()` lit le mois (date du direct, sinon mois du robot et les 2 précédents). Environ 2,5 Ko par match, ≈ 3 Mo par saison.
 
 `transactions.json` = `{jour, debut, effectifs, mouvements}` : `effectifs[EQ][playerId]` = `[nom, poste, numéro]` (relevé du jour) ; `mouvements` = `[{d, pid, nom, pos, de, vers, type}]`, 60 derniers jours, `type` ∈ `transfert` (quitte `de`, apparaît chez `vers` le même jour), `arrivee`, `depart`. DÉTECTION automatique (effectif d'un jour à l'autre), jamais présentée comme officielle. Premier relevé = point de départ sans mouvement. Équipe illisible ou < 15 joueurs → ancien relevé gardé ; > 8 changements en un jour dans une équipe → ignorés (réponse douteuse). Affiché dans la fiche équipe (Résumé) et la fiche joueur (`sectionMouvements()` de composants.js). Blessures : aucune source officielle gratuite → rien n'est affiché.
 

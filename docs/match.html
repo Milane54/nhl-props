@@ -321,8 +321,9 @@ function sectionCarte(d, g) {
 /* Probas du modèle (robot, figées au coup d'envoi) et résultat réel */
 function sectionModele(d, g, D) {
   const pre = D?.pre?.[String(id)];
-  if (!pre) return `<section><h2>Probas du modèle</h2>${bandeau('', "Pas de probas enregistrées pour ce match : le robot ne garde que celles d'hier, d'aujourd'hui et de demain.")}</section>`;
+  if (!pre) return `<section><h2>Probas du modèle</h2>${bandeau('', "Pas de probas enregistrées pour ce match : l'archive des probas a commencé le 22/12/2026, les matchs plus anciens n'en ont pas.")}</section>`;
   const noms = {};
+  for (const [pid, v] of Object.entries(D.res?.[String(id)]?.n || {})) noms[pid] = v;   // noms de la feuille de match (archive)
   for (const ab of [g.a.ab, g.h.ab]) for (const p of D.cs?.[ab]?.sk || []) noms[p[9]] = [p[0], ab];
   for (const r of d.P?.rosterSpots || []) noms[r.playerId] = [`${r.firstName?.default?.[0]}. ${r.lastName?.default}`, r.teamId === d.P.homeTeam?.id ? g.h.ab : g.a.ab];
   // Réel : feuille de match en direct, sinon résultat enregistré par le robot
@@ -440,6 +441,29 @@ function depuisRobot(D) {
   return { t: g.t, st: g.st, robot: true, a: { ab: g.a, nom: D.teams?.[g.a]?.n || g.a, score: g.sa ?? r?.s?.[0] }, h: { ab: g.h, nom: D.teams?.[g.h]?.n || g.h, score: g.sh ?? r?.s?.[1] } };
 }
 
+/* Archive du robot (docs/archives/AAAA-MM.json, depuis le 22/12/2026) : probas figées, cotes et résultat des matchs
+   sortis de data.json (gardés seulement hier / aujourd'hui / demain). Mois = jour NHL (heure de New York). */
+const moisNY = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).slice(0, 7);
+const archives = {};
+let dernierRobot = null;
+const lireArchive = mois => archives[mois] ||= fetch(`archives/${mois}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+async function depuisArchive(t) {
+  // date connue (direct) : un seul mois ; sinon (secours) : ce mois-ci et les deux précédents
+  // sans date (secours) : mois du dernier passage du robot (ou d'aujourd'hui) et les deux précédents
+  const ref = base => { const d = new Date(base); d.setUTCDate(15); return i => { const x = new Date(d); x.setUTCMonth(d.getUTCMonth() - i); return x.toISOString().slice(0, 7); }; };
+  const m0 = ref(t || (dernierRobot?.days?.[0]?.date ? dernierRobot.days[0].date + 'T12:00:00Z' : Date.now()));
+  const mois = t ? [moisNY(t)] : [0, 1, 2].map(m0);
+  for (const m of mois) { const A = (await lireArchive(m))[String(id)]; if (A) return A; }
+  return null;
+}
+// Ajoute à D (données du robot) ce que l'archive sait d'un match qu'il n'a plus
+function avecArchive(D, A) {
+  if (!A) return D;
+  const k = String(id), base = D || {};
+  return { ...base, archive: true, pre: { ...base.pre, [k]: base.pre?.[k] || A.pre }, odds: { ...base.odds, [k]: base.odds?.[k] || A.odds },
+    res: { ...base.res, [k]: base.res?.[k] || { s: A.s, pl: A.pl, n: A.n } } };
+}
+
 let dernier = null;
 function rendre() {
   const { d, g, D } = dernier;
@@ -478,23 +502,30 @@ async function charger(silencieux) {
   clearTimeout(st.minuteur);
   if (!id || !/^\d{6,12}$/.test(id)) { $('tete').innerHTML = ''; $('etat').innerHTML = bandeau('erreur', 'Match introuvable : adresse incomplète. Reviens à la liste des matchs.'); return; }
   let D = null; try { D = await robot(); } catch {}
+  dernierRobot = D;
   let message = '';
   try {
     const d = await chargerDirect();
     const g0 = depuisDirect(d);
+    if (!D?.pre?.[String(id)]) D = avecArchive(D, await depuisArchive(g0.t));
     await Promise.all([g0.a.ab, g0.h.ab].map(ab => chargerCompo(ab, g0.t).catch(() => null)));
     dernier = { d, g: g0, D };
     $('stamp').textContent = `Source : API NHL (via relais) · actualisé à ${maintenantParis()} (heure de Paris). Probas : robot, ${D?.updated || '?'}.`;
   } catch (e) {
-    const g = D && depuisRobot(D);
+    let g = D && depuisRobot(D);
+    if (!g) {   // match sorti des données du robot : l'archive du mois
+      const A = await depuisArchive();
+      if (A) { D = avecArchive(D, A); g = { t: A.t, st: 'OFF', robot: true, archive: true,
+        a: { ab: A.a, nom: D.teams?.[A.a]?.n || A.a, score: A.s[0] }, h: { ab: A.h, nom: D.teams?.[A.h]?.n || A.h, score: A.s[1] } }; }
+    }
     if (!g) {
       $('tete').innerHTML = ''; $('etat').innerHTML = bandeau('erreur', 'Détails du match indisponibles pour le moment (direct injoignable et match absent des données du robot). Réessaie dans quelques minutes.');
       $('stamp').textContent = ''; return;
     }
     dernier = { d: {}, g, D };
     const essai = directDisponible() && !FINI.includes(g.st);
-    message = bandeau(directDisponible() ? 'erreur' : '', `Détails en direct indisponibles : score et probas au dernier passage du robot (${D.updated}).${essai ? ' Nouvel essai automatique toutes les 30 s.' : ' Recharge la page plus tard pour les détails.'}`);
-    $('stamp').textContent = `Source : robot (API NHL) · mis à jour le ${D.updated} (heure de Paris).`;
+    message = g.archive ? bandeau('', `Détails en direct indisponibles : score et probas tirés de l'archive du robot.`) : bandeau(directDisponible() ? 'erreur' : '', `Détails en direct indisponibles : score et probas au dernier passage du robot (${D.updated}).${essai ? ' Nouvel essai automatique toutes les 30 s.' : ' Recharge la page plus tard pour les détails.'}`);
+    $('stamp').textContent = g.archive ? 'Source : archive du robot (API NHL), probas figées avant le match.' : `Source : robot (API NHL) · mis à jour le ${D.updated} (heure de Paris).`;
   }
   $('etat').innerHTML = message;
   rendre();

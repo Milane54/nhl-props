@@ -34,6 +34,7 @@ jobs:
           git config user.email "nhl-bot@users.noreply.github.com"
           git add docs/data.json docs/picks.json
           if [ -f docs/transactions.json ]; then git add docs/transactions.json; fi
+          if [ -d docs/archives ]; then git add docs/archives; fi
           git diff --cached --quiet || git commit -m "Données NHL $(date -u +%F)"
           # main a pu bouger pendant le passage (commit de Milane) : on se remet à jour avant d'envoyer, 3 essais
           for i in 1 2 3; do

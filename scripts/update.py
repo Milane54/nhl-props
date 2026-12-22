@@ -119,6 +119,37 @@ def ecrire(nom, data):
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 
 
+def archiver(data, jours):
+    """Archive des matchs terminés (Lot 5a), pour que la fiche match garde les probas après le délai de data.json.
+    docs/archives/AAAA-MM.json (mois du jour NHL) = {gameId: {d, t, a, h, s, pre, odds, pl, n}} :
+    probas figées avant le match (pre), cotes relevées (odds), score et buts/passes de chaque joueur (pl),
+    noms des joueurs de la feuille de match (n = {playerId: [nom, équipe]}).
+    Uniquement des données déjà calculées ou payées : aucun appel en plus. Un match déjà archivé est réécrit
+    avec les mêmes valeurs (idempotent). Rien n'est jamais effacé."""
+    os.makedirs(os.path.join(ROOT, "archives"), exist_ok=True)
+    par_mois, n = {}, 0
+    for d in jours:
+        for g in d["games"]:
+            k = str(g["id"])
+            r = data["res"].get(k)
+            if not r or not (data["pre"].get(k) or data["odds"].get(k)):
+                continue
+            par_mois.setdefault(d["date"][:7], {})[k] = {"d": d["date"], "t": g["t"], "a": g["a"], "h": g["h"], "s": r["s"],
+                                                         "pre": data["pre"].get(k, {}), "odds": data["odds"].get(k, {}), "pl": r["pl"], "n": r.get("n", {})}
+    for mois, nouveaux in par_mois.items():
+        nom = f"archives/{mois}.json"
+        A = lire(nom, {})
+        avant = json.dumps(A, sort_keys=True)
+        for k, v in nouveaux.items():  # garder les noms déjà archivés si un vieux résultat n'en a pas
+            if not v["n"] and A.get(k, {}).get("n"):
+                v["n"] = A[k]["n"]
+        A.update(nouveaux)
+        if json.dumps(A, sort_keys=True) != avant:
+            ecrire(nom, A)
+            n += sum(1 for k in nouveaux)
+    return n
+
+
 def moyennes(cs):
     """Moyennes par poste (F = attaquant, D = défenseur) : tirs/match, % réussite, passes/match."""
     s = {"F": [0, 0, 0, 0], "D": [0, 0, 0, 0]}
@@ -437,14 +468,15 @@ def main():
             continue
         if bx.get("gameState") not in TERMINE:
             continue
-        stats = {}
+        stats, noms = {}, {}
         for side in ("awayTeam", "homeTeam"):
             for grp in ("forwards", "defense"):
                 for p in bx.get("playerByGameStats", {}).get(side, {}).get(grp, []):
                     stats[p["playerId"]] = (p.get("goals", 0), p.get("assists", 0))
+                    noms[str(p["playerId"])] = [(p.get("name") or {}).get("default", ""), bx.get(side, {}).get("abbrev", "")]
         if str(gid) in ids:  # résultat affiché sur la page : buts et passes de chaque joueur
             data["res"][str(gid)] = {"s": [bx.get("awayTeam", {}).get("score"), bx.get("homeTeam", {}).get("score")],
-                                     "pl": {str(k): list(v) for k, v in stats.items()}}
+                                     "pl": {str(k): list(v) for k, v in stats.items()}, "n": noms}
         for x in picks:
             if x["game"] != gid or x["res"] is not None:
                 continue
@@ -457,8 +489,13 @@ def main():
 
     ecrire("data.json", data)
     ecrire("picks.json", picks)
+    try:  # archive des matchs terminés (fiche match après le délai de data.json) : une panne ne bloque rien
+        arch = archiver(data, days + [veille])
+    except Exception as e:
+        arch = 0
+        print("archive indisponible", e)
     print(f"jour {jour} · {sum(len(d['games']) for d in days)} matchs · {ajoutes} pronos ajoutés · {evites} joueurs écartés (absents du dernier match) · "
-          f"{ignores} matchs déjà commencés ignorés · {tardifs} marqués late · {regles} réglés · crédits restants {credits.get('left', '?')}")
+          f"{ignores} matchs déjà commencés ignorés · {tardifs} marqués late · {regles} réglés · {arch} matchs archivés · crédits restants {credits.get('left', '?')}")
 
 
 if __name__ == "__main__":

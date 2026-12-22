@@ -220,3 +220,32 @@ d, p = run()
 assert len(p) >= len(orig) and d["teams"], "panne des effectifs sans effet sur le reste"
 assert not os.path.exists(W + "/transactions.json") or json.load(open(W + "/transactions.json"))["mouvements"] == []
 print("OK effectifs")
+
+# 8. Archive des matchs terminés (Lot 5a) : probas figées + cotes + résultat, par mois, jamais effacée
+setup([])
+Dx = json.load(open(W + "/data.json")); Dx["res"] = {}; json.dump(Dx, open(W + "/data.json", "w"))  # résultats relus dans les feuilles de match (avec les noms)
+def get_box(path):  # vraie feuille de match enregistrée quand elle existe (noms des joueurs)
+    f = f"{REPO}/tests/fixtures/v1{path}.json"
+    return json.load(open(f)) if "/boxscore" in path and os.path.exists(f) else fake_get(path)
+U.get = get_box
+d, p = run()
+U.get = fake_get
+A = {}
+for f in sorted(os.listdir(W + "/archives")): A.update(json.load(open(f"{W}/archives/{f}")))
+fin = [k for k in d["res"] if d["pre"].get(k) or d["odds"].get(k)]
+assert fin and set(fin) <= set(A), ("archive incomplète", fin, list(A))
+k = fin[0]
+assert A[k]["pre"] == d["pre"].get(k, {}) and A[k]["odds"] == d["odds"].get(k, {}) and A[k]["pl"] == d["res"][k]["pl"] and A[k]["s"] == d["res"][k]["s"]
+assert all(set(v) == {"d", "t", "a", "h", "s", "pre", "odds", "pl", "n"} for v in A.values())
+print("noms archivés", len(A[k]["n"]), list(A[k]["n"].items())[:2])
+assert len(A[k]["n"]) >= 30 and all(len(v) == 2 and v[0] and v[1] in (A[k]["a"], A[k]["h"]) for v in A[k]["n"].values()), "noms des joueurs"
+# un match plus vieux, déjà archivé, n'est jamais effacé ; un 2e passage ne change rien
+f0 = sorted(os.listdir(W + "/archives"))[0]
+X = json.load(open(f"{W}/archives/{f0}")); X["2026020001"] = {"d": f0[:7] + "-01", "t": f0[:7] + "-01T23:00:00Z", "a": "TOR", "h": "MTL", "s": [1, 2], "pre": {}, "odds": {}, "pl": {}, "n": {}}
+json.dump(X, open(f"{W}/archives/{f0}", "w"))
+avant = open(f"{W}/archives/{f0}").read()
+d, p = run()
+assert "2026020001" in json.load(open(f"{W}/archives/{f0}")), "vieux match effacé"
+assert json.load(open(f"{W}/archives/{f0}")) == json.loads(avant), "2e passage a changé l'archive"
+print("archive :", {f: len(json.load(open(f"{W}/archives/{f}"))) for f in os.listdir(W + "/archives")}, "· match", k, len(A[k]["pre"]), "probas", len(A[k]["odds"]), "cotes")
+print("OK archive")

@@ -1,0 +1,37 @@
+name: Recalcul du modèle sur la saison
+
+# Lancé à la main seulement (bouton « Run workflow ») : relit les feuilles de match de la saison (API NHL gratuite)
+# et recalcule le modèle avec les stats connues avant chaque jour. Écrit uniquement docs/backtest.json :
+# ne touche ni aux cotes, ni à data.json, ni à picks.json.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update            # même file que le robot horaire : jamais deux envois en même temps
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Recalculer le modèle sur toute la saison
+        run: python scripts/backtest.py
+      - name: Enregistrer le résultat
+        run: |
+          git config user.name "nhl-bot"
+          git config user.email "nhl-bot@users.noreply.github.com"
+          git add docs/backtest.json
+          git diff --cached --quiet || git commit -m "Recalcul du modèle sur la saison $(date -u +%F)"
+          for i in 1 2 3; do
+            git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep $((i * 10))
+          done
+          exit 1

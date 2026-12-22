@@ -30,16 +30,19 @@ def sec(t):
 
 
 def calendrier():
-    """Matchs de saison régulière terminés, triés par jour NHL : {jour: [(id, ext, dom)]}."""
+    """Matchs de saison régulière terminés, triés par jour NHL : {jour: [(id, ext, dom)]},
+    et équipes au calendrier de chaque jour, matchs pas encore joués compris : {jour: {équipes}}."""
     equipes = sorted(e["teamAbbrev"]["default"] for e in U.get("/standings/now")["standings"])
-    jours, vus = defaultdict(list), set()
+    jours, vus, prevus = defaultdict(list), set(), defaultdict(set)
     for ab in equipes:
         for g in U.get(f"/club-schedule-season/{ab}/now").get("games", []):
+            if g.get("gameType") == 2:
+                prevus[g["gameDate"]] |= {g["awayTeam"]["abbrev"], g["homeTeam"]["abbrev"]}
             if g.get("gameType") != 2 or g.get("gameState") not in TERMINE or g["id"] in vus:
                 continue
             vus.add(g["id"])
             jours[g["gameDate"]].append((g["id"], g["awayTeam"]["abbrev"], g["homeTeam"]["abbrev"]))
-    return equipes, dict(sorted(jours.items()))
+    return equipes, dict(sorted(jours.items())), prevus
 
 
 def feuille(gid):
@@ -74,7 +77,7 @@ def main():
     if os.path.isdir(dossier):
         for f in sorted(os.listdir(dossier)):
             archives.update(json.load(open(os.path.join(dossier, f), encoding="utf-8")))
-    equipes, jours = calendrier()
+    equipes, jours, prevus = calendrier()
     print(f"{sum(len(v) for v in jours.values())} matchs terminés sur {len(jours)} jours")
 
     stats = {ab: defaultdict(lambda: {"gp": 0, "g": 0, "a": 0, "s": 0, "toi": 0, "pos": "C", "nom": ""}) for ab in equipes}
@@ -94,12 +97,12 @@ def main():
                     sys.exit("trop d'échecs : API NHL indisponible, rien n'est écrit")
         # --- prédictions avec les stats d'AVANT ce jour (comme le robot avant le coup d'envoi) ---
         joue = [g for g in jours[jour] if g[0] in feuilles]
-        demain = jours.get(liste[i + 1], []) if i + 1 < len(liste) else []
+        demain = prevus.get((date.fromisoformat(jour) + timedelta(days=1)).isoformat(), set())   # comme le robot : le jour suivant au calendrier
         lg = None
         if all(eq[ab]["gp"] for ab in equipes):   # il faut au moins un match par équipe pour la défense adverse
             lg = sum(t["ga"] for t in eq.values()) / sum(t["gp"] for t in eq.values())
             # moyennes par poste : comme le robot, sur les équipes qui jouent aujourd'hui et demain
-            presentes = sorted({x for g in joue + demain for x in g[1:]})
+            presentes = sorted({x for g in joue for x in g[1:]} | demain)
             try:
                 av = U.moyennes(lignes_cs(stats, presentes))
             except ZeroDivisionError:   # début de saison : pas encore de joueur à 5 matchs à un poste

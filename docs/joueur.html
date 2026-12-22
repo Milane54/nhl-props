@@ -55,6 +55,14 @@ section > h2{font-size:26px;margin:0 0 10px}
 .marches small{color:var(--mute);font-size:13px}
 .marches .proba{font-size:20px}
 .resume{margin:0 0 10px;font-size:15px}
+.replie{margin-top:12px}
+.replie summary{cursor:pointer;color:var(--blue);font-weight:600;min-height:44px;display:flex;align-items:center}
+.replie .graph{margin-top:8px}
+.profil td,.profil th{text-align:center}
+.profil td:first-child{text-align:left;white-space:normal}
+.profil th small{font-weight:400}
+.profil th{white-space:normal;line-height:1.2}
+@media (max-width:400px){.profil td,.profil th{padding:8px 4px;font-size:14px}.profil td:first-child{font-size:13px;hyphens:auto}.profil th small,.profil td small{font-size:11px}.t td,.t th{padding-inline:6px}.t .proba{padding-inline:6px}}
 </style>
 </head>
 <body>
@@ -135,24 +143,49 @@ function sectionSaison(J) {
     `${s.plusMinus != null ? kpi((s.plusMinus > 0 ? '+' : '') + s.plusMinus, 'plus / moins', s.plusMinus > 0 ? 'positif' : s.plusMinus < 0 ? 'negatif' : '') : ''}</div></section>`;
 }
 
-/* ---------------------------------------------------------------- 10 derniers matchs */
+/* ---------------------------------------------------------------- profil props (saison, 10 et 5 derniers) */
+// Fréquences utiles pour les props : % de matchs avec au moins 1 but / passe / point, et moyennes par match (journal de la saison)
+function sectionProfil(J) {
+  const L = J.log || []; if (!L.length || J.poste === 'G') return '';
+  const blocs = [['Saison', L], ['10 derniers', L.slice(0, 10)], ['5 derniers', L.slice(0, 5)]];
+  const freq = (l, f) => `${Math.round(l.filter(f).length / l.length * 100)} %<small>${l.filter(f).length} / ${l.length}</small>`;
+  const moy = (l, f, d = 2) => nb(l.reduce((s, m) => s + (f(m) || 0), 0) / l.length, d);
+  const reuss = l => { const t = l.reduce((s, m) => s + (m.shots || 0), 0); return t ? `${nb(l.reduce((s, m) => s + (m.goals || 0), 0) / t * 100, 1)} %` : '–'; };
+  const lignes = [
+    ['Matchs avec but', l => freq(l, m => m.goals > 0)],
+    ['Matchs avec passe', l => freq(l, m => m.assists > 0)],
+    ['Matchs avec point', l => freq(l, m => m.points > 0)],
+    ['Matchs à 2 points et +', l => freq(l, m => m.points >= 2)],
+    ['Matchs à 3 tirs et +', l => freq(l, m => m.shots >= 3)],
+    ['Buts / match', l => moy(l, m => m.goals)], ['Passes / match', l => moy(l, m => m.assists)], ['Points / match', l => moy(l, m => m.points)],
+    ['Tirs cadrés / match', l => moy(l, m => m.shots, 1)], ['Réussite au tir', reuss],
+    ['Points en PP / match', l => moy(l, m => m.powerPlayPoints)],
+    ['Temps de jeu', l => mmss(l.reduce((s, m) => s + sec(m.toi), 0) / l.length)]];
+  return `<section><h2>Profil buts, passes, points</h2><div class="scroll"><table class="tableau t profil"><thead><tr><th></th>${blocs.map(([n, l]) => `<th>${n}<small>${l.length} matchs</small></th>`).join('')}</tr></thead><tbody>` +
+    lignes.map(([lib, f]) => `<tr><td>${lib}</td>${blocs.map(([, l]) => `<td>${f(l)}</td>`).join('')}</tr>`).join('') +
+    `</tbody></table></div><p class="note">Calculé sur son journal de matchs de la saison régulière (API NHL). « Matchs avec but » = % de ses matchs où il a marqué au moins une fois (idem passe, point). PP = supériorité numérique. Tirs = tirs cadrés (arrêtés par le gardien ou buts) : l'API ne donne pas les tirs non cadrés joueur par joueur sur la saison.</p></section>`;
+}
+
+/* ---------------------------------------------------------------- matchs de la saison (tableau triable, graphique replié) */
 function sectionDerniers(J) {
-  const l = (J.log || []).slice(0, 10);
-  if (!l.length) return J.log ? '<section><h2>10 derniers matchs</h2><p class="note">Aucun match joué cette saison.</p></section>' : '';
+  const tous = J.log || [];
+  if (!tous.length) return J.log ? '<section><h2>Ses matchs de la saison</h2><p class="note">Aucun match joué cette saison.</p></section>' : '';
+  const l = st.tousMatchs ? tous : tous.slice(0, 10);
   const G = J.poste === 'G';
   const tete = G ? '<th>Match</th><th>Décision</th><th>% arrêts</th><th class="d">Tirs reçus</th><th><abbr title="Buts accordés">Buts acc.</abbr></th><th class="d">Temps</th>'
-    : '<th>Match</th><th><abbr title="Buts">B</abbr></th><th><abbr title="Passes">A</abbr></th><th><abbr title="Points">Pts</abbr></th><th class="d">Tirs</th><th class="d">+/-</th><th class="d"><abbr title="Temps de glace">Temps</abbr></th>';
+    : '<th>Match</th><th><abbr title="Buts">B</abbr></th><th><abbr title="Passes">A</abbr></th><th><abbr title="Points">Pts</abbr></th><th><abbr title="Tirs cadrés">Tirs</abbr></th><th class="d"><abbr title="Points en supériorité numérique">PP</abbr></th><th class="d">+/-</th><th class="d"><abbr title="Présences sur la glace">Prés.</abbr></th><th class="d"><abbr title="Temps de glace">Temps</abbr></th>';
   const DEC = { W: ['reussi', 'V'], L: ['rate', 'D'], O: ['absent', 'DP'] };
   const lignes = l.map(m => {
-    const match = `<a href="match.html?id=${m.gameId}"><b>${m.homeRoadFlag === 'H' ? 'vs' : '@'} ${esc(m.opponentAbbrev)}</b></a><small>${jourCourt(m.gameDate)}<span class="mob" style="display:inline"> · ${G ? `${m.shotsAgainst ?? '–'} tirs` : `${m.shots} tirs`} · ${esc(m.toi)}</span></small>`;
-    if (G) { const d = DEC[m.decision]; return `<tr><td>${match}</td><td>${d ? `<span class="badge ${d[0]}">${d[1]}</span>` : '–'}</td><td data-v="${m.savePctg ?? ''}">${pct(m.savePctg)}</td><td class="d">${m.shotsAgainst ?? '–'}</td><td>${m.goalsAgainst ?? '–'}</td><td class="d" data-v="${sec(m.toi)}">${esc(m.toi)}</td></tr>`; }
-    return `<tr><td>${match}</td><td>${m.goals}</td><td>${m.assists}</td><td><b>${m.points}</b></td><td class="d">${m.shots}</td><td class="d" data-v="${m.plusMinus}">${m.plusMinus > 0 ? '+' : ''}${m.plusMinus}</td><td class="d" data-v="${sec(m.toi)}">${esc(m.toi)}</td></tr>`;
+    const match = `<a href="match.html?id=${m.gameId}"><b>${m.homeRoadFlag === 'H' ? 'vs' : '@'} ${esc(m.opponentAbbrev)}</b></a><small data-v="${esc(m.gameDate)}">${jourCourt(m.gameDate)}<span class="mob" style="display:inline"> · ${G ? `${m.shotsAgainst ?? '–'} tirs` : `PP ${m.powerPlayPoints ?? 0}`} · ${esc(m.toi)}</span></small>`;
+    if (G) { const d = DEC[m.decision]; return `<tr><td data-v="${esc(m.gameDate)}">${match}</td><td>${d ? `<span class="badge ${d[0]}">${d[1]}</span>` : '–'}</td><td data-v="${m.savePctg ?? ''}">${pct(m.savePctg)}</td><td class="d">${m.shotsAgainst ?? '–'}</td><td>${m.goalsAgainst ?? '–'}</td><td class="d" data-v="${sec(m.toi)}">${esc(m.toi)}</td></tr>`; }
+    return `<tr><td data-v="${esc(m.gameDate)}">${match}</td><td>${m.goals ? `<b>${m.goals}</b>` : 0}</td><td>${m.assists}</td><td><b>${m.points}</b></td><td>${m.shots}</td><td class="d">${m.powerPlayPoints ?? 0}</td><td class="d" data-v="${m.plusMinus}">${m.plusMinus > 0 ? '+' : ''}${m.plusMinus}</td><td class="d">${m.shifts ?? '–'}</td><td class="d" data-v="${sec(m.toi)}">${esc(m.toi)}</td></tr>`;
   }).join('');
-  const t = l.reduce((a, m) => ({ g: a.g + (m.goals || 0), a: a.a + (m.assists || 0), s: a.s + (m.shots || 0), sa: a.sa + (m.shotsAgainst || 0), ga: a.ga + (m.goalsAgainst || 0) }), { g: 0, a: 0, s: 0, sa: 0, ga: 0 });
-  const resume = G ? `${l.length} matchs : ${pct(t.sa ? 1 - t.ga / t.sa : null)} d'arrêts, ${nb(t.ga / l.length, 2)} buts accordés par match.`
-    : `${l.length} matchs : ${t.g} buts, ${t.a} passes, ${t.g + t.a} points, ${t.s} tirs. A marqué dans ${l.filter(m => m.goals).length} matchs sur ${l.length}, a eu un point dans ${l.filter(m => m.points).length}.`;
-  return `<section><h2>10 derniers matchs</h2><p class="note" style="margin:-4px 0 10px">${resume}</p><div class="duo"><div class="scroll"><table class="tableau t"><thead><tr>${tete}</tr></thead><tbody>${lignes}</tbody></table></div>` +
-    `<div class="graph"><canvas id="g-der" aria-label="${G ? 'Pourcentage d\'arrêts' : 'Buts et passes'} à chacun des 10 derniers matchs"></canvas></div></div></section>`;
+  const d10 = tous.slice(0, 10), t = d10.reduce((a, m) => ({ g: a.g + (m.goals || 0), a: a.a + (m.assists || 0), s: a.s + (m.shots || 0), sa: a.sa + (m.shotsAgainst || 0), ga: a.ga + (m.goalsAgainst || 0) }), { g: 0, a: 0, s: 0, sa: 0, ga: 0 });
+  const resume = G ? `10 derniers matchs : ${pct(t.sa ? 1 - t.ga / t.sa : null)} d'arrêts, ${nb(t.ga / d10.length, 2)} buts accordés par match.`
+    : `10 derniers matchs : ${t.g} buts, ${t.a} passes, ${t.g + t.a} points, ${t.s} tirs cadrés. A marqué dans ${d10.filter(m => m.goals).length} matchs sur ${d10.length}, a eu un point dans ${d10.filter(m => m.points).length}.`;
+  const plus = tous.length > 10 ? `<button class="bouton discret" id="tous-matchs" type="button" style="margin-top:10px">${st.tousMatchs ? 'Voir les 10 derniers' : `Voir ses ${tous.length} matchs`}</button>` : '';
+  return `<section><h2>Ses matchs de la saison</h2><p class="note" style="margin:-4px 0 10px">${resume} Touche un titre de colonne pour trier.</p><div class="scroll"><table class="tableau t" id="t-matchs"><thead><tr>${tete}</tr></thead><tbody>${lignes}</tbody></table></div>${plus}` +
+    `<details class="replie" data-graphe="der"><summary>Voir le graphique des 10 derniers matchs</summary><div class="graph"><canvas id="g-der" aria-label="${G ? 'Pourcentage d\'arrêts' : 'Buts et passes'} à chacun des 10 derniers matchs"></canvas></div></details></section>`;
 }
 function graphe(J) {
   if (!window.Chart || !$('g-der')) return;
@@ -215,61 +248,83 @@ async function historiqueCotes(D) {
   }
   return A;
 }
+const MC = { g: [0, 'But', 'but'], a: [1, 'Passe', 'passe'], p: [2, 'Point', 'point'] };
 function sectionCotes(H, J) {
   if (!H || J.poste === 'G') return '';
-  const k = cle(J.nomCourt || '');
+  const k = cle(J.nomCourt || ''), [ip, lib, mot] = MC[st.mc], but = st.mc === 'g';
   const L = Object.entries(H).filter(([, m]) => m.pre?.[ID]).map(([id, m]) => {
-    const o = m.odds?.[k], dom = J.eq ? m.h === J.eq : null, r = m.pl?.[ID];
-    return { id, d: m.d, adv: dom === null ? `${m.a}-${m.h}` : dom ? m.a : m.h, dom, p: m.pre[ID][0], cote: o?.[0], mkt: o?.[1], buts: r ? r[0] : null };
+    const o = but ? m.odds?.[k] : null, dom = J.eq ? m.h === J.eq : null, r = m.pl?.[ID];
+    return { id, d: m.d, adv: dom === null ? `${m.a}-${m.h}` : dom ? m.a : m.h, dom, p: m.pre[ID][ip], cote: o?.[0], mkt: o?.[1], n: r ? (st.mc === 'g' ? r[0] : st.mc === 'a' ? r[1] : r[0] + r[1]) : null };
   }).sort((x, y) => y.d.localeCompare(x.d));
-  if (!L.length) return `<section><h2>Cote buteur match après match</h2><p class="note">Pas encore de match archivé pour ce joueur : l'archive des probas et des cotes a commencé le 20/12/2026 et se remplit à chaque match.</p></section>`;
+  const onglets = `<div class="onglets" id="mc" role="tablist" style="margin-bottom:10px">${Object.entries(MC).map(([m, v]) => `<button role="tab" data-mc="${m}" aria-selected="${st.mc === m}">${v[1]}</button>`).join('')}</div>`;
+  if (!L.length) return `<section><h2>Modèle et réel match après match</h2>${onglets}<p class="note">Pas encore de match archivé pour ce joueur : l'archive des probas et des cotes a commencé le 20/12/2026 et se remplit à chaque match.</p></section>`;
+  // bilan du modèle sur ces matchs : réussite annoncée (moyenne des probas) contre réelle (joueur présent)
+  const joues = L.filter(x => x.n != null), annonce = joues.reduce((s, x) => s + x.p, 0) / (joues.length || 1), reel = joues.filter(x => x.n > 0).length;
+  const bilan = joues.length ? `<p class="resume">Sur ses ${joues.length} match${joues.length > 1 ? 's' : ''} archivé${joues.length > 1 ? 's' : ''} : le modèle annonçait ${pct(annonce, 0)} de chances de ${mot} en moyenne, il a eu au moins un ${mot} dans <b>${reel}</b> (${pct(reel / joues.length, 0)}).${joues.length < 20 ? ' Trop peu de matchs pour juger le modèle sur ce joueur.' : ''}</p>` : '';
   const avec = L.filter(x => x.cote);
-  // tendance : dernière cote relevée contre la moyenne des précédentes (au moins 2 précédentes)
   let tendance = '';
-  if (avec.length >= 3) {
+  if (but && avec.length >= 3) {
     const der = avec[0].cote, moy = avec.slice(1).reduce((s, x) => s + x.cote, 0) / (avec.length - 1), e = (der - moy) / moy;
     tendance = `<p class="resume">Dernière cote buteur <b>${nb(der, 2)}</b> contre <b>${nb(moy, 2)}</b> en moyenne sur ses ${avec.length - 1} matchs précédents : ` +
       (Math.abs(e) < .05 ? 'stable.' : e > 0 ? `cote en hausse (+${Math.round(e * 100)} %) : les bookmakers le voient moins souvent buteur.` : `cote en baisse (${Math.round(e * 100)} %) : les bookmakers le voient plus souvent buteur.`) + '</p>';
   }
-  const lignes = L.slice(0, 10).map(x => {
+  const lignes = L.slice(0, st.toutesCotes ? L.length : 10).map(x => {
     const ecart = x.mkt != null ? x.p - x.mkt : null;
-    const reel = x.buts == null ? '<span class="badge absent">absent</span>' : x.buts ? `<span class="badge reussi">✓ ${x.buts}</span>` : '<span class="badge rate">✗ 0</span>';
+    const reelC = x.n == null ? '<span class="badge absent">absent</span>' : x.n ? `<span class="badge reussi">✓ ${x.n}</span>` : '<span class="badge rate">✗ 0</span>';
     const marche = x.mkt != null ? `marché ${pct(x.mkt, 0)}${ecart >= .05 ? ' <span class="badge valeur">valeur</span>' : ''}` : '';
-    return `<tr><td><a href="match.html?id=${encodeURIComponent(x.id)}"><b>${esc(jourCourt(x.d))}</b></a><small>${x.dom === null ? esc(x.adv) : `${x.dom ? 'vs' : '@'} ${esc(x.adv)}`}</small></td>` +
-      `<td><span class="proba ${classeProba(x.p)}">${pct(x.p, 0)}</span></td><td>${x.cote ? `<b>${nb(x.cote, 2)}</b>` : '<span class="mute">–</span>'}${marche ? `<small class="mob">${marche}</small>` : ''}</td>` +
-      `<td class="d">${x.mkt != null ? pct(x.mkt, 0) : '–'}</td><td class="d">${ecart != null ? `<span class="${ecart <= -.05 ? 'mute' : ''}">${ecart > 0 ? '+' : ''}${Math.round(ecart * 100)} pts</span>${ecart >= .05 ? ' <span class="badge valeur">valeur</span>' : ''}` : '–'}</td><td>${reel}</td></tr>`;
+    return `<tr><td data-v="${esc(x.d)}"><a href="match.html?id=${encodeURIComponent(x.id)}"><b>${esc(jourCourt(x.d))}</b></a><small>${x.dom === null ? esc(x.adv) : `${x.dom ? 'vs' : '@'} ${esc(x.adv)}`}</small></td>` +
+      `<td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p, 0)}</span><small>cote juste ${nb(1 / x.p, 2)}</small></td>` +
+      (but ? `<td data-v="${x.cote ?? ''}">${x.cote ? `<b>${nb(x.cote, 2)}</b>` : '<span class="mute">–</span>'}${marche ? `<small class="mob">${marche}</small>` : ''}</td>` +
+        `<td class="d" data-v="${x.mkt ?? ''}">${x.mkt != null ? pct(x.mkt, 0) : '–'}</td><td class="d" data-v="${ecart ?? ''}">${ecart != null ? `<span class="${ecart <= -.05 ? 'mute' : ''}">${ecart > 0 ? '+' : ''}${Math.round(ecart * 100)} pts</span>${ecart >= .05 ? ' <span class="badge valeur">valeur</span>' : ''}` : '–'}</td>` : '') +
+      `<td data-v="${x.n ?? -1}">${reelC}</td></tr>`;
   }).join('');
-  return `<section><h2>Cote buteur match après match</h2>${tendance}` +
-    (avec.length >= 2 ? `<div class="graph" style="margin-bottom:12px"><canvas id="g-cotes" aria-label="Proba de but du modèle et du marché à chacun de ses derniers matchs"></canvas></div>` : '') +
-    `<div class="scroll"><table class="tableau t"><thead><tr><th>Match</th><th>Modèle</th><th>Cote US</th><th class="d">Marché</th><th class="d">Écart</th><th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>` +
-    `<p class="note">Modèle = proba de but figée avant le match. Cote US = meilleure cote buteur d'un bookmaker américain, relevée une fois par match quelques heures avant (pas accessible depuis la France) ; marché = proba implicite moyenne. « valeur » = modèle au moins 5 points au-dessus du marché. Archive depuis le 20/12/2026.</p></section>`;
+  const plus = L.length > 10 ? `<button class="bouton discret" id="toutes-cotes" type="button" style="margin-top:10px">${st.toutesCotes ? 'Voir les 10 derniers' : `Voir les ${L.length} matchs`}</button>` : '';
+  return `<section><h2>Modèle et réel match après match</h2>${onglets}${bilan}${tendance}` +
+    `<div class="scroll"><table class="tableau t" id="t-cotes"><thead><tr><th>Match</th><th>Modèle ${mot}</th>${but ? '<th>Cote US</th><th class="d">Marché</th><th class="d">Écart</th>' : ''}<th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}` +
+    (L.length >= 2 ? `<details class="replie" data-graphe="cotes"><summary>Voir le graphique</summary><div class="graph"><canvas id="g-cotes" aria-label="Proba de ${mot} du modèle${but ? ' et du marché' : ''} à chacun de ses derniers matchs"></canvas></div></details>` : '') +
+    `<p class="note">Modèle = proba figée avant le match par le robot (cote juste = 1 / proba). ${but ? 'Cote US = meilleure cote buteur d\'un bookmaker américain, relevée une fois par match quelques heures avant (pas accessible depuis la France) ; marché = proba implicite moyenne. « valeur » = modèle au moins 5 points au-dessus du marché.' : `Pas de cote pour la ${mot} : le forfait gratuit de cotes ne couvre que le marché buteur.`} Archive depuis le 20/12/2026.</p></section>`;
 }
 function grapheCotes(H, J) {
   const c = $('g-cotes'); if (!c) return;
   const k = cle(J.nomCourt || '');
   const L = Object.values(H).filter(m => m.pre?.[ID]).sort((x, y) => x.d.localeCompare(y.d)).slice(-15);
-  const pts = v => v == null ? null : +(v * 100).toFixed(1);
+  const pts = v => v == null ? null : +(v * 100).toFixed(1), ip = MC[st.mc][0];
+  const n = m => { const r = m.pl?.[ID]; return r ? (st.mc === 'g' ? r[0] : st.mc === 'a' ? r[1] : r[0] + r[1]) : 0; };
   graphique(c, () => ({
     type: 'line',
     data: { labels: L.map(m => jourCourt(m.d)), datasets: [
-      { label: 'Modèle', data: L.map(m => pts(m.pre[ID][0])), borderColor: couleur('--model'), backgroundColor: couleur('--model'), tension: .2, spanGaps: true },
-      { label: 'Marché (bookmakers)', data: L.map(m => pts(m.odds?.[k]?.[1])), borderColor: couleur('--market'), backgroundColor: couleur('--market'), tension: .2, spanGaps: true },
-      { label: 'A marqué', data: L.map(m => (m.pl?.[ID]?.[0] || 0) > 0 ? pts(m.pre[ID][0]) : null), type: 'scatter', pointStyle: 'rectRot', pointRadius: 7, borderColor: couleur('--red'), backgroundColor: couleur('--red') }] },
+      { label: 'Modèle', data: L.map(m => pts(m.pre[ID][ip])), borderColor: couleur('--model'), backgroundColor: couleur('--model'), tension: .2, spanGaps: true },
+      ...(st.mc === 'g' ? [{ label: 'Marché (bookmakers)', data: L.map(m => pts(m.odds?.[k]?.[1])), borderColor: couleur('--market'), backgroundColor: couleur('--market'), tension: .2, spanGaps: true }] : []),
+      { label: st.mc === 'g' ? 'A marqué' : st.mc === 'a' ? 'A fait une passe' : 'A eu un point', data: L.map(m => n(m) > 0 ? pts(m.pre[ID][ip]) : null), type: 'scatter', pointStyle: 'rectRot', pointRadius: 7, borderColor: couleur(st.mc === 'g' ? '--red' : '--good'), backgroundColor: couleur(st.mc === 'g' ? '--red' : '--good') }] },
     options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { callback: v => v + ' %' } } },
-      plugins: { tooltip: { callbacks: { label: it => `${it.dataset.label} : ${it.parsed.y} %` + (it.datasetIndex === 1 && L[it.dataIndex].odds?.[k] ? ` (cote ${nb(L[it.dataIndex].odds[k][0], 2)})` : '') } } } },
+      plugins: { tooltip: { callbacks: { label: it => `${it.dataset.label} : ${it.parsed.y} %` + (st.mc === 'g' && it.datasetIndex === 1 && L[it.dataIndex].odds?.[k] ? ` (cote ${nb(L[it.dataIndex].odds[k][0], 2)})` : '') } } } },
   }));
 }
 
 /* ---------------------------------------------------------------- assemblage */
 let donnees = null;
+const st = { mc: 'g', tousMatchs: false, toutesCotes: false, ouverts: new Set() };
 function rendre() {
   const { J, D, P, TR, H } = donnees;
   fond = couleur('--card');
   rendreTete(J);
-  $('contenu').innerHTML = sectionProbas(D, J) + sectionSaison(J) + sectionDerniers(J) + sectionCotes(H, J) + sectionPronos(P) + mouvementsJoueur(TR) + sectionCarriere(J);
-  graphe(J);
-  if (H) grapheCotes(H, J);
+  $('contenu').innerHTML = sectionProbas(D, J) + sectionSaison(J) + sectionProfil(J) + sectionCotes(H, J) + sectionDerniers(J) + sectionPronos(P) + mouvementsJoueur(TR) + sectionCarriere(J);
+  for (const t of ['t-matchs', 't-cotes']) if ($(t)) rendreTriable($(t));
+  // graphiques repliés : dessinés à la première ouverture (un canvas caché n'a pas de taille)
+  for (const d of document.querySelectorAll('details.replie')) {
+    if (st.ouverts.has(d.dataset.graphe)) { d.open = true; dessiner(d.dataset.graphe); }
+    d.addEventListener('toggle', () => { d.open ? (st.ouverts.add(d.dataset.graphe), dessiner(d.dataset.graphe)) : st.ouverts.delete(d.dataset.graphe); });
+  }
 }
+function dessiner(q) {
+  const { J, H } = donnees;
+  if (q === 'der') graphe(J); else if (H) grapheCotes(H, J);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#mc button, #tous-matchs, #toutes-cotes'); if (!b || !donnees) return;
+  if (b.dataset.mc) st.mc = b.dataset.mc; else if (b.id === 'tous-matchs') st.tousMatchs = !st.tousMatchs; else st.toutesCotes = !st.toutesCotes;
+  rendre();
+});
 function depuisAPI(L, G) {
   const nom = `${L.firstName?.default} ${L.lastName?.default}`;
   const cour = (L.seasonTotals || []).filter(s => s.leagueAbbrev === 'NHL' && s.gameTypeId === 2 && s.season === L.featuredStats?.season);

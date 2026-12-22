@@ -42,6 +42,12 @@ section > .note:first-of-type{margin:0 0 12px}
 .lexique{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .lexique li{background:var(--card);border:1px solid var(--line);border-radius:var(--r-carte);padding:12px}
 .lexique b{display:block;margin-bottom:2px}
+.recalcul{border-top:2px solid var(--line);padding-top:20px}
+.recalcul .t td,.recalcul .t th{white-space:normal}
+@media (max-width:400px){.recalcul .t td,.recalcul .t th{padding:8px 5px;font-size:14px}}
+.sous-titre{font-size:20px;margin:16px 0 6px}
+.sous-estime,.sur-estime{font-weight:600}
+.replie{margin-top:10px}.replie summary{cursor:pointer;color:var(--blue);font-weight:600;min-height:44px;display:flex;align-items:center}.replie .graph{margin-top:8px}
 </style>
 </head>
 <body>
@@ -181,16 +187,65 @@ function graphes(R) {
   }
 }
 
+/* ---------------------------------------------------------------- recalcul sur toute la saison (Lot 5d, docs/backtest.json) */
+// Agrégats par tranche de 1 point : [nombre, somme des probas, réussis, somme des (p - réel)²]. Séparé des vrais pronos.
+const SEUILS_BT = { g: 30, a: 35, p: 55 };
+function agreger(t) { const n = t.reduce((s, c) => s + c[0], 0); return n ? { n, pm: t.reduce((s, c) => s + c[1], 0) / n, r: t.reduce((s, c) => s + c[2], 0) / n, b: t.reduce((s, c) => s + c[3], 0) / n } : null; }
+function sectionRecalcul(B) {
+  if (!B?.m?.g) return '';
+  const nbf = n => n.toLocaleString('fr-FR');
+  const marches = st.m === 'tous' ? ['g', 'a', 'p'] : [st.m];
+  const lignes = marches.map(m => {
+    const A = agreger(B.m[m]), S = agreger(B.m[m].slice(SEUILS_BT[m])), fixe = A.r * (1 - A.r);
+    const e = A.r - A.pm, ok = A.b < fixe;
+    return `<tr><td><b>${L[m]}</b><small class="mob">${pct(A.pm)} annoncé · ${pct(A.r)} réel · ${ok ? '✓ mieux qu\'une proba fixe' : '✗ pas mieux qu\'une proba fixe'}</small></td><td class="d">${nbf(A.n)}</td><td class="d">${pct(A.pm)}</td><td class="d">${pct(A.r)}</td>` +
+      `<td class="d">${nb(A.b, 3)} <span class="badge ${ok ? 'reussi' : 'rate'}">${ok ? '✓' : '✗'} fixe ${nb(fixe, 3)}</span></td>` +
+      `<td>≥ ${SEUILS_BT[m]} % : <b>${nbf(S.n)}</b><small>annoncé ${pct(S.pm)} · réel ${pct(S.r)}</small></td></tr>`;
+  }).join('');
+  let detail = '';
+  if (st.m !== 'tous') {
+    const T = [];
+    for (let lo = 0; lo < 100; lo += 10) { const a = agreger(B.m[st.m].slice(lo, lo + 10)); if (a && a.n >= 30) T.push({ lo, ...a }); }
+    detail = `<h3 class="sous-titre">${L[st.m]} : par tranche de probas</h3><div class="scroll"><table class="tableau t"><thead><tr><th>Proba annoncée</th><th class="d">Prédictions</th><th>Annoncé</th><th>Réel</th><th>Écart</th></tr></thead><tbody>` +
+      T.map(t => { const e = t.r - t.pm; return `<tr><td>${t.lo}-${t.lo + 10} %<small class="mob">${nbf(t.n)} préd.</small></td><td class="d">${nbf(t.n)}</td><td>${pct(t.pm)}</td><td>${pct(t.r)}</td><td><span class="${Math.abs(e) >= .03 ? (e > 0 ? 'sous-estime' : 'sur-estime') : ''}">${e > 0 ? '+' : ''}${nb(e * 100, 1)} pt</span></td></tr>`; }).join('') +
+      `</tbody></table></div><p class="note">Tranches d'au moins 30 prédictions. Écart = réel − annoncé : positif, le modèle était trop prudent ; négatif, trop optimiste.</p>` +
+      `<details class="replie"><summary>Voir le graphique de calibration</summary><div class="graph"><canvas id="g-bt" aria-label="Calibration du recalcul : réussite réelle selon la proba annoncée, par tranche de 5 points"></canvas></div></details>`;
+  }
+  const c = B.controle || {};
+  return `<section class="recalcul"><h2>Recalcul sur toute la saison</h2>` +
+    `<p class="note">Le modèle recalculé pour chaque match depuis le ${jourCourt(B.du)} jusqu'au ${jourCourt(B.au)} (${nbf(B.matchs)} matchs), avec seulement les stats connues avant le jour du match. <b>Ce ne sont pas de vrais pronos</b> : ils sont comptés à part et n'entrent dans aucun autre chiffre de cette page.</p>` +
+    `<div class="scroll"><table class="tableau t"><thead><tr><th>Marché</th><th class="d">Prédictions</th><th class="d">Annoncé</th><th class="d">Réel</th><th class="d">Brier (vs proba fixe)</th><th>Au seuil des pronos</th></tr></thead><tbody>${lignes}</tbody></table></div>` +
+    (st.m === 'tous' ? '<p class="note">Choisis But, Passe ou Point en haut pour voir le détail par tranche.</p>' : detail) +
+    `<p class="note">Limites : pas de cotes pour ces matchs (les cotes passées sont payantes), donc pas de rentabilité ; seuls les joueurs qui ont joué sont comptés (un peu plus flatteur que les vrais pronos) ; c'est la formule d'aujourd'hui appliquée au passé. Contrôle : sur ${nbf(c.joueurs || 0)} joueurs dont le robot avait vraiment figé les probas, écart maximum ${nb((c.ecart_max || 0) * 100, 2)} point. Recalculé chaque semaine (dernier : ${esc((B.genere || '').slice(0, 10))}).</p></section>`;
+}
+function grapheRecalcul(B) {
+  const c = $('g-bt'); if (!c || !window.Chart) return;
+  const T = [];
+  for (let lo = 0; lo < 100; lo += 5) { const a = agreger(B.m[st.m].slice(lo, lo + 5)); if (a && a.n >= 30) T.push(a); }
+  const max = Math.max(...T.map(t => t.n));
+  graphique(c, () => ({
+    type: 'scatter',
+    data: { datasets: [
+      { type: 'line', label: 'Parfait', data: [{ x: 0, y: 0 }, { x: 100, y: 100 }], borderColor: couleur('--neutral'), borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 },
+      { label: 'Modèle recalculé', data: T.map(t => ({ x: +(t.pm * 100).toFixed(1), y: +(t.r * 100).toFixed(1), n: t.n })), backgroundColor: couleur('--model'), borderColor: couleur('--model'), pointRadius: T.map(t => 3 + 7 * Math.sqrt(t.n / max)), clip: false },
+    ] },
+    options: { maintainAspectRatio: false, scales: { x: { min: 0, max: 100, title: { display: true, text: 'Proba annoncée (%)' } }, y: { min: 0, max: 100, title: { display: true, text: 'Réussite réelle (%)' } } },
+      plugins: { tooltip: { callbacks: { label: k => k.datasetIndex ? `annoncé ${nb(k.raw.x, 1)} %, réel ${nb(k.raw.y, 1)} % (${k.raw.n.toLocaleString('fr-FR')} prédictions)` : 'diagonale parfaite' } } } },
+  }));
+}
+
 /* ---------------------------------------------------------------- assemblage */
-let P = null;
+let P = null, BT = null;
 function rendre() {
   for (const b of document.querySelectorAll('#marche button')) b.setAttribute('aria-pressed', b.dataset.v === st.m);
   const garde = P.filter(x => !x.late && (st.m === 'tous' || x.m === st.m));
   const R = garde.filter(x => x.res === 1 || x.res === 0), S = stats(R);
   const nPend = garde.filter(x => x.res == null).length, nAbs = garde.filter(x => x.res === 'absent').length, nLate = P.filter(x => x.late && (st.m === 'tous' || x.m === st.m)).length;
   $('etat').innerHTML = S.n < SEUIL ? bandeau('alerte', `Seulement ${S.n} prono${S.n > 1 ? 's' : ''} réglé${S.n > 1 ? 's' : ''}${st.m === 'tous' ? '' : ` (${L[st.m].toLowerCase()})`} : sous ${SEUIL}, ces chiffres dépendent encore beaucoup du hasard. À relire dans quelques semaines.`) : '';
-  $('contenu').innerHTML = sectionResume(R, S) + (st.m === 'tous' ? sectionMarches(R) : '') + sectionCalibration(R) + (st.m === 'tous' || st.m === 'g' ? sectionROI(R) : '') + sectionLexique(nPend, nAbs, nLate);
+  $('contenu').innerHTML = sectionResume(R, S) + (st.m === 'tous' ? sectionMarches(R) : '') + sectionCalibration(R) + (st.m === 'tous' || st.m === 'g' ? sectionROI(R) : '') + sectionRecalcul(BT) + sectionLexique(nPend, nAbs, nLate);
   graphes(R);
+  const d = document.querySelector('.recalcul details');
+  if (d) { if (st.btOuvert) { d.open = true; grapheRecalcul(BT); } d.addEventListener('toggle', () => { st.btOuvert = d.open; if (d.open) grapheRecalcul(BT); }); }
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('#marche button'); if (!b || !P) return;
@@ -198,7 +253,9 @@ document.addEventListener('click', e => {
 });
 surChangementTheme(() => P && rendre());
 addEventListener('DOMContentLoaded', async () => {
-  const [p, D] = await Promise.all([fetch('picks.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject()).catch(() => null), robot().catch(() => null)]);
+  const [p, D, B] = await Promise.all([fetch('picks.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject()).catch(() => null), robot().catch(() => null),
+    fetch('backtest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null)]);
+  BT = B;
   if (!Array.isArray(p)) { $('etat').innerHTML = bandeau('erreur', 'Historique des pronos introuvable pour le moment. Réessaie dans quelques minutes.'); return; }
   P = p;
   const dates = p.map(x => x.date).sort();

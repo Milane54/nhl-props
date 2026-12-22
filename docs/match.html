@@ -336,6 +336,10 @@ function sectionModele(d, g, D) {
   // Réel : feuille de match en direct, sinon résultat enregistré par le robot
   const reel = {};
   for (const c of ['awayTeam', 'homeTeam']) for (const grp of ['forwards', 'defense']) for (const p of d.B?.playerByGameStats?.[c]?.[grp] || []) reel[p.playerId] = [p.goals || 0, p.assists || 0, p.sog ?? null, p.toi || null];
+  // tirs non cadrés de chaque joueur, recomptés dans le fil du match (hors tirs au but). Les tirs bloqués ne sont pas fiables dans le fil : pas comptés.
+  const nc = {};
+  for (const x of d.P?.plays || []) if (x.typeDescKey === 'missed-shot' && x.periodDescriptor?.periodType !== 'SO' && x.details?.shootingPlayerId) nc[x.details.shootingPlayerId] = (nc[x.details.shootingPlayerId] || 0) + 1;
+  const ncOk = !!d.P?.plays;
   const rr = D.res?.[String(id)]?.pl;
   if (!Object.keys(reel).length && rr) for (const [k, v] of Object.entries(rr)) reel[k] = v;
   const feuille = Object.keys(reel).length > 0 && !!d.B;   // feuille de match en direct disponible (sinon : résultat du robot, sans tirs ni temps)
@@ -352,15 +356,15 @@ function sectionModele(d, g, D) {
     else if (fini || (commence && feuille)) { cell = '<span class="badge absent">absent</span>'; v = -2; }
     else if (commence) cell = '<span class="badge attente">⏳ en cours</span>';
     return `<tr><td><a class="lj" href="joueur.html?id=${encodeURIComponent(x.pid)}"><b>${esc(x.n[0])}</b></a>${x.n[1] ? `<small>${etiquette(x.n[1], x.n[1] === g.a.ab ? st.c.a : st.c.h)}</small>` : ''}${drapeau(x) ? `<small style="margin-top:3px">${drapeau(x)}</small>` : ''}</td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span><small class="mob">cote ${(1 / x.p).toFixed(2)}</small></td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td>` +
-      (!commence ? '' : `<td data-v="${r ? r[0] : ''}">${r ? r[0] : '–'}</td><td data-v="${r ? r[1] : ''}">${r ? r[1] : '–'}</td><td data-v="${r?.[2] ?? ''}">${r?.[2] ?? '–'}</td><td data-v="${r?.[3] ? sec(r[3]) : ''}">${esc(r?.[3] || '–')}</td>`) +
-      `<td data-v="${v}">${cell}${r ? `<small class="mob">${r[0]} B · ${r[1]} A${r[2] != null ? ` · ${r[2]} tir${r[2] > 1 ? 's' : ''}` : ''}${r[3] ? ` · ${esc(r[3])}` : ''}</small>` : ''}</td></tr>`;
+      (!commence ? '' : `<td data-v="${r ? r[0] : ''}">${r ? r[0] : '–'}</td><td data-v="${r ? r[1] : ''}">${r ? r[1] : '–'}</td><td data-v="${r?.[2] ?? ''}">${r?.[2] ?? '–'}</td><td class="d" data-v="${ncOk && r ? nc[x.pid] || 0 : ''}">${ncOk && r ? nc[x.pid] || 0 : '–'}</td><td data-v="${r?.[3] ? sec(r[3]) : ''}">${esc(r?.[3] || '–')}</td>`) +
+      `<td data-v="${v}">${cell}${r ? `<small class="mob">${r[0]} B · ${r[1]} A${r[2] != null ? ` · ${r[2]} tir${r[2] > 1 ? 's' : ''} cadré${r[2] > 1 ? 's' : ''}${ncOk ? ` + ${nc[x.pid] || 0} non cadré${nc[x.pid] > 1 ? 's' : ''}` : ''}` : ''}${r[3] ? ` · ${esc(r[3])}` : ''}</small>` : ''}</td></tr>`;
   });
   const lignes = (st.tout ? toutes : toutes.slice(0, 15)).join('');
   const plus = toutes.length > 15 ? `<button class="bouton discret" id="tout" type="button" style="margin-top:10px">${st.tout ? 'Voir les 15 premiers' : `Voir les ${toutes.length} joueurs`}</button>` : '';
   const L = { g: 'but', a: 'passe', p: 'point' }[st.m];
-  return `<section><h2>Probas du modèle et résultat réel</h2><p class="note" style="margin:-4px 0 10px">Probas de ${L} calculées par le robot ${commence ? 'avant le coup d\'envoi (figées)' : '(figées au coup d\'envoi)'} ; « réel » = nombre de ${L}s marqués dans ce match.${commence ? ' B = buts, A = passes, tirs cadrés, temps de glace (min:s).' : ' ⚠️ = joueur à vérifier avant de parier (voir Effectifs).'}</p>` +
+  return `<section><h2>Probas du modèle et résultat réel</h2><p class="note" style="margin:-4px 0 10px">Probas de ${L} calculées par le robot ${commence ? 'avant le coup d\'envoi (figées)' : '(figées au coup d\'envoi)'} ; « réel » = nombre de ${L}s marqués dans ce match.${commence ? ' B = buts, A = passes, tirs = tirs cadrés, non cadrés = à côté ou au-dessus (recomptés dans le fil du match ; les tirs bloqués ne sont pas comptés, pas assez fiables), temps de glace (min:s).' : ' ⚠️ = joueur à vérifier avant de parier (voir Effectifs).'}</p>` +
     `<div class="onglets" id="marche" role="tablist" style="margin-bottom:10px">${[['g', 'But'], ['a', 'Passe'], ['p', 'Point']].map(([m, l]) => `<button role="tab" data-m="${m}" aria-selected="${st.m === m}">${l}</button>`).join('')}</div>${choixEquipe('eqMod', st.eqMod, g)}` +
-    `<div class="scroll"><table class="tableau" id="t-modele"><thead><tr><th>Joueur</th><th>Proba ${L}</th><th>Cote juste</th>${commence ? '<th><abbr title="Buts">B</abbr></th><th><abbr title="Passes">A</abbr></th><th>Tirs</th><th><abbr title="Temps de glace">Temps</abbr></th>' : ''}<th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}</section>`;
+    `<div class="scroll"><table class="tableau" id="t-modele"><thead><tr><th>Joueur</th><th>Proba ${L}</th><th>Cote juste</th>${commence ? '<th><abbr title="Buts">B</abbr></th><th><abbr title="Passes">A</abbr></th><th><abbr title="Tirs cadrés (arrêtés ou buts)">Tirs</abbr></th><th class="d"><abbr title="Tirs non cadrés (à côté ou au-dessus)">Non cadrés</abbr></th><th><abbr title="Temps de glace">Temps</abbr></th>' : ''}<th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}</section>`;
 }
 
 function sectionCompo(d, g) {

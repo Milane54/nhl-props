@@ -93,6 +93,13 @@ section > h2{font-size:26px;margin:0 0 10px}
 .tableau-score a.ab:hover{text-decoration:underline}
 a.lj{color:inherit;text-decoration:none}
 a.lj:hover b{color:var(--blue);text-decoration:underline}
+.saison td:not(:first-child),.saison th:not(:first-child){text-align:center;white-space:nowrap}
+.saison td.mx{font-weight:700}
+.sous-titre{font-size:18px;margin:16px 0 4px}.sous-titre small{font:400 14px var(--f-texte);color:var(--mute)}
+.ff{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ff a{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:var(--r-bouton);background:var(--card);color:var(--ink);text-decoration:none;font-variant-numeric:tabular-nums}
+.ff a:hover{border-color:var(--blue)}
+@media (max-width:380px){.saison td,.saison th{padding-inline:6px}.saison td:first-child{font-size:14px}}
 </style>
 </head>
 <body>
@@ -160,7 +167,7 @@ async function chargerCompo(ab, debut) {
         joue: new Set([...(s.forwards || []), ...(s.defense || []), ...(s.goalies || [])].map(p => p.playerId)) };
     }
   }
-  return (COMPO[ab] = { ro, der });
+  return (COMPO[ab] = { ro, der, cal: cal?.games || null });
 }
 const nomCourt = p => `${p.firstName?.default?.[0] || ''}. ${p.lastName?.default || ''}`;
 const POSTES = { C: 'centre', L: 'ailier g.', R: 'ailier d.', D: 'défenseur', G: 'gardien' };
@@ -419,13 +426,49 @@ function choixPeriode(d) {
     `</div><p class="note" style="margin:6px 0 0">${st.per ? `Carte des tirs, comparaison et fil : ${['1re', '2e', '3e'][st.per - 1] ? ['1re', '2e', '3e'][st.per - 1] + ' période' : 'prolongation'} seulement.` : 'Choisis une période pour filtrer la carte des tirs, la comparaison et le fil.'}</p></div>`;
 }
 
-function sectionAvant(g, D) {
-  const t = D?.teams; if (!t?.[g.a.ab] || !t?.[g.h.ab]) return '';
-  const l = (k, lib, f) => `<tr><td>${lib}</td><td>${f(t[g.a.ab])}</td><td>${f(t[g.h.ab])}</td></tr>`;
-  const bm = x => (x.gf / x.gp).toFixed(2), be = x => (x.ga / x.gp).toFixed(2);
-  return `<section><h2>Avant le match</h2><div class="scroll"><table class="tableau"><thead><tr><th>Saison</th><th>${esc(g.a.ab)}</th><th>${esc(g.h.ab)}</th></tr></thead><tbody>` +
-    l('b', 'Bilan (V-D-DP)', x => `${x.w}-${x.l}-${x.ot}`) + l('m', 'Matchs joués', x => x.gp) + l('gf', 'Buts marqués / match', bm) + l('ga', 'Buts encaissés / match', be) + l('l10', '10 derniers', x => esc(x.l10)) +
-    `</tbody></table></div><p class="note">Source : classement NHL relevé par le robot le ${esc(D.updated)}.</p></section>`;
+/* Saison des deux équipes (avant, pendant et après le match) : classement + bilans du robot (teams, ligue.forme),
+   face-à-face de la saison lu dans le calendrier de l'équipe à l'extérieur (déjà chargé pour les compositions). */
+const FIN_FR = { OT: 'prol.', SO: 't.a.b.' };
+function sectionSaison(g, D) {
+  const t = D?.teams, A = t?.[g.a.ab], H = t?.[g.h.ab]; if (!A || !H) return '';
+  const mieux = (va, vh, haut = true) => va === vh ? ['', ''] : (va > vh) === haut ? [' class="mx"', ''] : ['', ' class="mx"'];
+  // une ligne : libellé, valeur affichée ext. / dom., valeur numérique pour mettre la meilleure en gras (null = pas de comparaison)
+  const l = (lib, fa, fh, na, nh, haut) => { const [ca, ch] = na == null ? ['', ''] : mieux(na, nh, haut);
+    return `<tr><td>${lib}</td><td${ca}>${fa}</td><td${ch}>${fh}</td></tr>`; };
+  const v = s => +String(s || '0').split('-')[0], rang = (x, k) => x[k] ? `${x[k]}<sup>e</sup>` : '–';
+  const bm = x => x.gf / x.gp, be = x => x.ga / x.gp, f2 = n => n.toFixed(2).replace('.', ',');
+  const pct = x => x.pp != null ? `${Math.round(x.pp * 1000) / 10} %`.replace('.', ',') : '–';
+  const lignes = l('Points', A.pts ?? '–', H.pts ?? '–', A.pts, H.pts) + l('% des points', pct(A), pct(H), A.pp, H.pp) +
+    l('Rang ligue', rang(A, 'lseq'), rang(H, 'lseq'), A.lseq, H.lseq, false) +
+    l('Bilan (V-D-DP)', `${A.w}-${A.l}-${A.ot}`, `${H.w}-${H.l}-${H.ot}`, null) +
+    (A.rw != null ? l('Victoires rég. / prol. / t.a.b.', `${A.rw} / ${A.row - A.rw} / ${A.sow}`, `${H.rw} / ${H.row - H.rw} / ${H.sow}`, null) : '') +
+    (A.ext ? l('Bilan sur ce terrain', `${esc(A.ext)} <small>ext.</small>`, `${esc(H.dom)} <small>dom.</small>`, v(A.ext), v(H.dom)) : '') +
+    l('Buts marqués / match', f2(bm(A)), f2(bm(H)), bm(A), bm(H)) + l('Buts encaissés / match', f2(be(A)), f2(be(H)), be(A), be(H), false) +
+    l('Différence de buts', `${A.gf - A.ga > 0 ? '+' : ''}${A.gf - A.ga}`, `${H.gf - H.ga > 0 ? '+' : ''}${H.gf - H.ga}`, A.gf - A.ga, H.gf - H.ga) +
+    l('10 derniers (V-D-DP)', esc(A.l10), esc(H.l10), v(A.l10), v(H.l10)) +
+    (A.sk ? l('Série en cours', serie(A.sk), serie(H.sk), null) : '');
+  const forme = D.ligue?.forme || {};
+  const formes = [g.a, g.h].map(e => forme[e.ab] ? `<p class="forme-ligne"><b>${etiquette(e.ab, e === g.a ? st.c.a : st.c.h)}</b> ${pastillesForme(forme[e.ab])}</p>` : '').join('');
+  return `<section><h2>Saison des deux équipes</h2><div class="scroll"><table class="tableau saison"><thead><tr><th>Saison régulière</th><th>${etiquette(g.a.ab, st.c.a)}</th><th>${etiquette(g.h.ab, st.c.h)}</th></tr></thead><tbody>${lignes}</tbody></table></div>` +
+    (formes ? `<h3 class="sous-titre">Forme sur les 10 derniers matchs <small>(du plus ancien au plus récent)</small></h3>${formes}` : '') + faceAFace(g) +
+    `<p class="note">En gras : la meilleure des deux équipes. Chiffres de toute la saison à ce jour${FINI.includes(g.st) ? ' (ce match compris)' : ''}. Source : classement NHL relevé par le robot le ${esc(D.updated)}${COMPO[g.a.ab]?.cal ? ', face-à-face : calendrier NHL en direct' : ''}.</p>` +
+    `<p class="note"><a href="equipe.html?eq=${encodeURIComponent(g.a.ab)}">Fiche ${esc(g.a.ab)} →</a> · <a href="equipe.html?eq=${encodeURIComponent(g.h.ab)}">Fiche ${esc(g.h.ab)} →</a></p></section>`;
+}
+const serie = s => { const m = /^([WLO])(\d+)$/.exec(s || ''); return m ? `${m[2]} ${{ W: 'victoire', L: 'défaite', O: 'défaite prol.' }[m[1]]}${m[2] > 1 ? 's' : ''}`.replace('défaite prol.s', 'défaites prol.') : '–'; };
+function faceAFace(g) {
+  const cal = COMPO[g.a.ab]?.cal; if (!cal) return '';
+  const ms = cal.filter(x => x.gameType === 2 && [x.awayTeam?.abbrev, x.homeTeam?.abbrev].includes(g.h.ab) && String(x.id) !== String(id))
+    .sort((x, y) => x.startTimeUTC.localeCompare(y.startTimeUTC));
+  if (!ms.length) return `<h3 class="sous-titre">Face-à-face cette saison</h3><p class="note">Premier match entre ${esc(g.a.ab)} et ${esc(g.h.ab)} cette saison.</p>`;
+  let va = 0, vh = 0;
+  const li = ms.map(x => {
+    const fini = FINI.includes(x.gameState), sa = x.awayTeam.score, sh = x.homeTeam.score, ga = sa > sh ? x.awayTeam.abbrev : x.homeTeam.abbrev;
+    if (fini) ga === g.a.ab ? va++ : vh++;
+    const fin = FIN_FR[x.gameOutcome?.lastPeriodType] ? ` <small>${FIN_FR[x.gameOutcome.lastPeriodType]}</small>` : '';
+    return `<li><a href="match.html?id=${encodeURIComponent(x.id)}"><span class="mute">${esc(jourCourt(x.startTimeUTC))}</span> ${esc(x.awayTeam.abbrev)} ${fini ? `<b>${sa}-${sh}</b>` : '<span class="badge attente">à venir</span>'} ${esc(x.homeTeam.abbrev)}${fin}` +
+      `${fini ? ` <span class="mute">· ${esc(ga)} gagne</span>` : ''}</a></li>`;
+  }).join('');
+  return `<h3 class="sous-titre">Face-à-face cette saison${va + vh ? ` <small>(victoires dans les autres matchs : ${esc(g.a.ab)} ${va} – ${vh} ${esc(g.h.ab)})</small>` : ''}</h3><ul class="ff">${li}</ul>`;
 }
 
 /* ------------------------------------------------------------------ assemblage */
@@ -469,8 +512,8 @@ function rendre() {
   const { d, g, D } = dernier;
   rendreTete(g);
   const commence = !A_VENIR.includes(g.st);
-  $('contenu').innerHTML = (commence ? sectionPeriodes(d, g) + sectionEtoiles(d, g) + sectionTAB(d, g) + choixPeriode(d) + `<div class="duo">${sectionCarte(d, g)}${sectionStats(d, g)}</div>` + `<div class="duo">${sectionFil(d, g)}<div>${sectionGardiens(d, g)}</div></div>` : sectionAvant(g, D)) +
-    sectionCompo(d, g) + sectionModele(d, g, D);
+  $('contenu').innerHTML = (commence ? sectionPeriodes(d, g) + sectionEtoiles(d, g) + sectionTAB(d, g) + choixPeriode(d) + `<div class="duo">${sectionCarte(d, g)}${sectionStats(d, g)}</div>` + `<div class="duo">${sectionFil(d, g)}<div>${sectionGardiens(d, g)}</div></div>` : '') +
+    sectionSaison(g, D) + sectionCompo(d, g) + sectionModele(d, g, D);
   $('contenu').style.display = 'grid'; $('contenu').style.gap = '24px';
   const t = $('t-modele');
   if (t) { // tri choisi gardé d'un rafraîchissement à l'autre (toutes les 30 s en direct)

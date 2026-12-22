@@ -459,7 +459,7 @@ def main():
 
     # Feuilles de match à lire : matchs avec des pronos en attente + matchs terminés affichés sur le site
     a_lire = {x["game"] for x in picks if x["res"] is None}
-    a_lire |= {g["id"] for d in days + [veille] for g in d["games"] if g["st"] in TERMINE and str(g["id"]) not in data["res"]}
+    a_lire |= {g["id"] for d in days + [veille] for g in d["games"] if g["st"] in TERMINE and not data["res"].get(str(g["id"]), {}).get("n")}  # sans noms (lus avant le Lot 5a) : relus une fois, gratuit
     regles = 0
     for gid in sorted(a_lire):
         try:

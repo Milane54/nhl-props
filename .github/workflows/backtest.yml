@@ -5,6 +5,9 @@ name: Recalcul du modèle sur la saison
 # ne touche ni aux cotes, ni à data.json, ni à picks.json.
 on:
   workflow_dispatch: {}
+  push:                    # TEMPORAIRE (test sur la branche), retiré avant la mise en ligne
+    branches: [claude/nifty-pasteur-r3skjx]
+    paths: [.github/workflows/backtest.yml, scripts/backtest.py]
 
 permissions:
   contents: write

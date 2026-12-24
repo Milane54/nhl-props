@@ -42,6 +42,11 @@ header .puces button{background:transparent}
 .mesfav a{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);text-decoration:none;font-weight:600}
 .mesfav a:hover{border-color:var(--blue)}
 .note-jours{flex-basis:100%;margin:4px 0 0;font-size:13px;color:var(--mute)}
+.fleche{min-width:44px;font-size:22px;line-height:1}
+.choix-date{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:999px;cursor:pointer}
+.choix-date input{font:inherit;color:inherit;background:transparent;border:0;min-height:40px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.vide.carte{display:grid;gap:10px;justify-items:start;text-align:left;padding:20px}.vide.carte p{margin:0}
 </style>
 </head>
 <body>
@@ -68,7 +73,11 @@ const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const A_VENIR = ['FUT', 'PRE'], DIRECT = ['LIVE', 'CRIT'], FINI = ['OFF', 'FINAL'];
 const JOURS = [[-1, 'Hier'], [0, "Aujourd'hui"], [1, 'Demain']];
-const st = { j: 0, matchs: [], source: '', minuteur: null, maj: '' };
+const decaler = (date, n) => new Date(Date.parse(date + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const dateValide = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !isNaN(Date.parse(d));
+const p0 = new URLSearchParams(location.search).get('d');
+// st.date = jour NHL affiché (AAAA-MM-JJ) ; n'importe quel jour de la saison, passé ou futur
+const st = { date: dateValide(p0) ? p0 : jourNHL(0), matchs: [], source: '', minuteur: null, maj: '', suivant: null };
 
 /* --- Mise en forme commune : un match vient soit de l'API (direct), soit du robot (data.json) --- */
 const eqAPI = t => ({ ab: t.abbrev, nom: t.name?.fr || t.name?.default || t.abbrev, score: t.score, tirs: t.sog });
@@ -123,7 +132,12 @@ function carte(m) {
 
 /* --- Affichage --- */
 function rendreJours() {
-  $('jours').innerHTML = JOURS.map(([d, l]) => `<button type="button" data-j="${d}" aria-pressed="${d === st.j}">${l} · ${esc(jourParis(jourNHL(d)))}</button>`).join('') +
+  const autre = !JOURS.some(([d]) => jourNHL(d) === st.date);
+  $('jours').innerHTML = `<button type="button" class="fleche" data-pas="-1" aria-label="Jour précédent">‹</button>` +
+    JOURS.map(([d, l]) => `<button type="button" data-j="${d}" aria-pressed="${jourNHL(d) === st.date}">${l} · ${esc(jourParis(jourNHL(d)))}</button>`).join('') +
+    (autre ? `<button type="button" aria-pressed="true">${esc(jourParis(st.date))}</button>` : '') +
+    `<button type="button" class="fleche" data-pas="1" aria-label="Jour suivant">›</button>` +
+    `<label class="choix-date">📅 <span class="sr">Choisir une date</span><input type="date" id="date" value="${st.date}" min="2026-09-01" max="2027-06-30"></label>` +
     `<p class="note-jours">Jour NHL = date en Amérique. En heure de Paris, la plupart des matchs se jouent dans la nuit suivante : l'heure indique alors le jour (ex. « mer. 01:00 »).</p>`;
 }
 function rendre() {
@@ -132,7 +146,8 @@ function rendre() {
   const suivi = m => favoris.equipe(m.a.ab) || favoris.equipe(m.h.ab);
   const tri = [...st.matchs].sort((x, y) => suivi(y) - suivi(x) || x.t.localeCompare(y.t));
   rendreFavoris();
-  $('matchs').innerHTML = tri.length ? tri.map(carte).join('') : `<p class="vide">Aucun match ce jour-là.</p>`;
+  $('matchs').innerHTML = tri.length ? tri.map(carte).join('') : `<div class="vide carte"><p><b>Aucun match NHL ce jour-là</b> (${esc(jourParis(st.date))}).</p>` +
+    (st.suivant ? `<p>Prochains matchs : <b>${esc(jourParis(st.suivant))}</b> en Amérique, soit la nuit du ${esc(jourParis(st.suivant))} au ${esc(jourParis(decaler(st.suivant, 1)))} à Paris.</p><button type="button" class="bouton" data-aller="${st.suivant}">Voir les matchs du ${esc(jourParis(st.suivant))}</button>` : '') + '</div>';
 }
 // Bandeau « Mes favoris » : équipes et joueurs suivis (liens vers leurs fiches), seulement s'il y en a
 function rendreFavoris() {
@@ -147,28 +162,58 @@ function squelettes() {
   $('matchs').innerHTML = Array(3).fill('<div class="carte" style="display:grid;gap:10px"><span class="squelette" style="width:55%;height:24px"></span><span class="squelette" style="width:55%;height:24px"></span><span class="squelette" style="width:35%"></span></div>').join('');
 }
 
+// Jour sans match (pause de Noël, All-Star…) : prochain jour avec des matchs, d'après la semaine renvoyée par l'API
+async function prochainJour(date, s) {
+  const dans = sem => (sem || []).filter(x => x.date > date && x.numberOfGames > 0).map(x => x.date).sort()[0];
+  let d = dans(s.gameWeek);
+  for (let i = 0, de = date; !d && i < 4; i++) {          // au plus 4 semaines plus loin (pause olympique, fin de saison)
+    const sem = await nhl('schedule/' + decaler(de, 1));
+    d = dans(sem.gameWeek?.map(x => ({ date: x.date, numberOfGames: x.numberOfGames ?? x.games?.length ?? 0 })));
+    de = sem.gameWeek?.at(-1)?.date || decaler(de, 7);
+  }
+  return d || null;
+}
+// Mode secours, jour passé : matchs terminés archivés par le robot (docs/archives/AAAA-MM.json)
+async function jourArchive(date) {
+  const A = await fetch(`archives/${date.slice(0, 7)}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const L = Object.entries(A || {}).filter(([, g]) => g.d === date);
+  if (!L.length) return null;
+  return L.map(([id, g]) => {
+    const buts = [];
+    for (const [pid, [nb]] of Object.entries(g.pl || {})) if (nb > 0 && g.n?.[pid]) buts.push({ nom: g.n[pid][0], eq: g.n[pid][1], fois: nb });
+    return { id: +id, t: g.t, st: 'OFF', robot: true, a: { ab: g.a, nom: g.a, score: g.s?.[0] }, h: { ab: g.h, nom: g.h, score: g.s?.[1] }, buts };
+  }).sort((x, y) => String(x.t).localeCompare(String(y.t)));
+}
+
 /* --- Chargement : direct d'abord, données du robot si le direct échoue --- */
 async function charger(silencieux) {
   clearTimeout(st.minuteur);
-  const date = jourNHL(st.j), j = st.j;
+  const date = st.date, j = st.date; st.suivant = null;
   if (!silencieux) squelettes();
   let message = '';
   try {
     const s = await nhl('score/' + date);
-    if (j !== st.j) return;                       // l'utilisateur a changé de jour entre-temps
+    if (j !== st.date) return;                    // l'utilisateur a changé de jour entre-temps
     st.matchs = (s.games || []).map(depuisAPI); st.source = 'direct';
+    if (!st.matchs.length) st.suivant = await prochainJour(date, s).catch(() => null);
+    if (j !== st.date) return;
     $('stamp').textContent = `En direct · source : API NHL (via relais) · actualisé à ${maintenantParis()} (heure de Paris)`;
   } catch (e) {
     try {
       const D = await robot();
-      if (j !== st.j) return;
-      const jour = D.veille?.date === date ? D.veille : (D.days || []).find(d => d.date === date);
-      st.matchs = (jour?.games || []).map(g => depuisRobot(g, D)); st.source = 'robot';
+      if (j !== st.date) return;
+      let jour = D.veille?.date === date ? D.veille : (D.days || []).find(d => d.date === date);
+      const arch = jour ? null : await jourArchive(date);
+      if (j !== st.date) return;
+      st.matchs = arch || (jour?.games || []).map(g => depuisRobot(g, D)); st.source = 'robot';
+      if (!st.matchs.length) st.suivant = (D.days || []).map(d => d.date).filter(d => d > date && D.days.find(x => x.date === d).games.length).sort()[0] || null;
       $('stamp').textContent = `Source : robot (API NHL) · mis à jour le ${D.updated} (heure de Paris)`;
       message = directDisponible()
         ? bandeau('erreur', `Le direct est indisponible pour le moment : scores au dernier passage du robot (${D.updated}). Nouvel essai automatique.`)
         : bandeau('', `Le direct n'est pas encore activé : scores au dernier passage du robot (${D.updated}), qui passe toutes les heures.`);
-      if (!jour) message += bandeau('alerte', 'Le robot ne garde que hier, aujourd\'hui et demain : pas de données pour ce jour-là.');
+      if (!jour && !arch) message += bandeau('alerte', date < jourNHL(-1)
+        ? 'Sans le direct, seuls les matchs terminés archivés par le robot (depuis le 22 déc.) sont disponibles : rien pour ce jour-là.'
+        : 'Sans le direct, le robot ne connaît que les deux prochains jours de matchs : rien pour ce jour-là.');
     } catch (e2) {
       st.matchs = []; st.source = '';
       $('stamp').textContent = 'Données indisponibles';
@@ -188,10 +233,21 @@ function planifier() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.attente) { st.attente = false; charger(true); } });
 
+function allerA(date) {
+  if (!dateValide(date) || date === st.date) return;
+  st.date = date;
+  const u = new URL(location.href);
+  if (date === jourNHL(0)) u.searchParams.delete('d'); else u.searchParams.set('d', date);
+  history.replaceState(null, '', u);
+  rendreJours(); charger();
+}
 $('jours').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  st.j = +b.dataset.j; rendreJours(); charger();
+  if (b.dataset.pas) allerA(decaler(st.date, +b.dataset.pas));
+  else if (b.dataset.j) allerA(jourNHL(+b.dataset.j));
 });
+$('jours').addEventListener('change', e => { if (e.target.id === 'date') allerA(e.target.value); });
+$('matchs').addEventListener('click', e => { const b = e.target.closest('[data-aller]'); if (b) allerA(b.dataset.aller); });
 surChangementTheme(() => st.matchs.length && rendre()); // couleurs d'équipes recalculées pour le nouveau fond
 rendreJours(); charger();
 }

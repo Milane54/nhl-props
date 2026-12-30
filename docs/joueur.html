@@ -130,7 +130,7 @@ function sectionProbas(D, J) {
     }).join('');
     return `<div class="carte"><h3><a href="match.html?id=${g.id}">${dom ? 'vs' : '@'} ${tag(adv)}</a><small>${jourCourt(g.jour)} · ${heureParis(g.t)}${commence ? ' · probas figées au coup d\'envoi' : ''}</small></h3><div class="marches">${cases}</div></div>`;
   }).join('');
-  return `<section><h2>Probas du modèle</h2><div class="probas">${cartes}</div><p class="note">Calculées par le robot avant le match (cote juste = 1 / proba). Cote US = meilleure cote d'un bookmaker américain (pas accessible depuis la France) ; « valeur » = modèle au moins 5 points au-dessus du marché.</p></section>`;
+  return `<section><h2>Probas du modèle</h2><div class="probas">${cartes}</div><p class="note">Calculées par le robot avant le match (cote juste = 1 / proba). Cote US = meilleure cote d'un bookmaker américain (pas accessible depuis la France) ; « valeur » = modèle au moins 5 points au-dessus du marché.</p><p class="note"><b>Valeur = avis du modèle, pas encore prouvé.</b></p></section>`;
 }
 
 /* ---------------------------------------------------------------- saison en cours */
@@ -282,7 +282,7 @@ function sectionCotes(H, J) {
   return `<section><h2>Modèle et réel match après match</h2>${onglets}${bilan}${tendance}` +
     `<div class="scroll"><table class="tableau t" id="t-cotes"><thead><tr><th>Match</th><th>Modèle ${mot}</th>${but ? '<th>Cote US</th><th class="d">Marché</th><th class="d">Écart</th>' : ''}<th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}` +
     (L.length >= 2 ? `<details class="replie" data-graphe="cotes"><summary>Voir le graphique</summary><div class="graph"><canvas id="g-cotes" aria-label="Proba de ${mot} du modèle${but ? ' et du marché' : ''} à chacun de ses derniers matchs"></canvas></div></details>` : '') +
-    `<p class="note">Modèle = proba figée avant le match par le robot (cote juste = 1 / proba). ${but ? 'Cote US = meilleure cote buteur d\'un bookmaker américain, relevée une fois par match quelques heures avant (pas accessible depuis la France) ; marché = proba implicite moyenne. « valeur » = modèle au moins 5 points au-dessus du marché.' : `Pas de cote pour la ${mot} : le forfait gratuit de cotes ne couvre que le marché buteur.`} Archive depuis le 20/12/2026.</p></section>`;
+    `<p class="note">Modèle = proba figée avant le match par le robot (cote juste = 1 / proba). ${but ? 'Cote US = meilleure cote buteur d\'un bookmaker américain, relevée une fois par match quelques heures avant (pas accessible depuis la France) ; marché = proba implicite moyenne. « valeur » = modèle au moins 5 points au-dessus du marché. <b>Valeur = avis du modèle, pas encore prouvé.</b>' : `Pas de cote pour la ${mot} : le forfait gratuit de cotes ne couvre que le marché buteur.`} Archive depuis le 20/12/2026.</p></section>`;
 }
 function grapheCotes(H, J) {
   const c = $('g-cotes'); if (!c) return;

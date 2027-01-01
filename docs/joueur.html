@@ -92,8 +92,6 @@ const saison = s => `${String(s).slice(0, 4)}-${String(s).slice(6)}`;
 const jourCourt = d => new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const sec = t => t ? +t.split(':')[0] * 60 + +t.split(':')[1] : 0;
-// Même clé de nom que le robot (cle() de update.py) : « C. McDavid » → « c mcdavid »
-const cle = n => { const p = n.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\./g, ' ').split(/\s+/).filter(Boolean); return p.length > 1 ? p[0][0] + ' ' + p.slice(1).join(' ') : p.join(''); };
 let fond;
 const coul = ab => couleursMatch(ab, ab, fond).h;
 const tag = ab => `<a href="equipe.html?eq=${encodeURIComponent(ab)}" style="display:inline-flex;align-items:center;gap:5px;color:inherit;text-decoration:none">${pastilleEquipe(ab, coul(ab))}<b>${esc(ab)}</b></a>`;

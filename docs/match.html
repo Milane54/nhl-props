@@ -42,10 +42,11 @@ section > h2{font-size:26px;margin:0 0 10px}
 #t-modele small{display:block}
 #t-modele .mob{display:none;color:var(--mute);margin-top:3px;white-space:nowrap}
 #t-modele td:last-child .mob{white-space:normal;font-size:13px}
+#t-modele td:nth-child(2) .mob{font-size:13px}#t-modele td:nth-child(2) .mob + .mob{margin-top:0}
 #t-modele abbr{text-decoration:none}
 #t-modele .badge{white-space:normal}
 @media (max-width:560px){#t-modele th:nth-child(n+3):not(:last-child),#t-modele td:nth-child(n+3):not(:last-child){display:none}#t-modele .mob{display:block}#t-modele td,#t-modele th{padding:10px 8px}}
-@media (max-width:360px){#t-modele td,#t-modele th{padding:10px 5px}#t-modele .badge{padding-inline:6px}}
+@media (max-width:360px){#t-modele td,#t-modele th{padding:10px 5px}#t-modele .badge{padding-inline:6px}#t-modele td:nth-child(2) .mob{white-space:normal}}
 .eqtag{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-family:var(--f-titre);font-size:15px;margin-right:6px;white-space:nowrap}
 .fil .marque{font-family:var(--f-titre);font-weight:700;font-size:18px;margin-left:6px}
 .stats{display:grid;gap:12px}
@@ -100,6 +101,8 @@ a.lj:hover b{color:var(--blue);text-decoration:underline}
 .ff a{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:var(--r-bouton);background:var(--card);color:var(--ink);text-decoration:none;font-variant-numeric:tabular-nums}
 .ff a:hover{border-color:var(--blue)}
 @media (max-width:380px){.saison td,.saison th{padding-inline:6px}.saison td:first-child{font-size:14px}}
+header #vues{margin-top:14px}
+#t-modele .valeur{margin-left:4px}
 </style>
 </head>
 <body>
@@ -109,6 +112,9 @@ a.lj:hover b{color:var(--blue);text-decoration:underline}
   <div class="haut"><a class="retour" href="index.html">← Matchs</a><button class="bouton-theme" type="button">Thème</button></div>
   <div id="tete"><div class="tableau-score"><span class="squelette" style="height:60px"></span><span class="squelette" style="height:60px;width:120px"></span><span class="squelette" style="height:60px"></span></div></div>
   <p class="infos" id="infos"></p>
+  <div class="onglets" id="vues" role="tablist" aria-label="Rubrique" hidden>
+    <button role="tab" data-v="resume">Résumé</button><button role="tab" data-v="props">Props</button><button role="tab" data-v="stats">Stats</button><button role="tab" data-v="compos">Compos</button>
+  </div>
 </div></header>
 
 <main class="wrap">
@@ -126,7 +132,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pct = x => Math.round(x * 100) + ' %';
 const A_VENIR = ['FUT', 'PRE'], DIRECT = ['LIVE', 'CRIT'], FINI = ['OFF', 'FINAL'];
 const id = new URLSearchParams(location.search).get('id');
-const st = { m: 'g', filtre: 'tout', eqFil: '', eqMod: '', eqCompo: '', per: '', minuteur: null, g: null };
+const VUES = ['resume', 'props', 'stats', 'compos'];
+const vue0 = new URLSearchParams(location.search).get('vue');
+// st.vue : onglet affiché (null = pas encore choisi : Props avant le match, Résumé ensuite) ; gardé pendant le rafraîchissement
+const st = { m: 'g', filtre: 'tout', eqFil: '', eqMod: '', eqCompo: '', per: '', minuteur: null, g: null, vue: VUES.includes(vue0) ? vue0 : null };
 // Choix d'équipe (fil du match, probas) : « Les deux » ou une seule équipe
 const choixEquipe = (cle, val, g) => `<div class="puces" data-eq="${cle}" style="margin-bottom:10px" role="group" aria-label="Équipe">` +
   [['', 'Les deux'], [g.a.ab, null, 'a'], [g.h.ab, null, 'h']].map(([v, l, k]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${val === v}">${l || pastilleEquipe(v, st.c[k]) + ' ' + esc(v)}</button>`).join('') + '</div>';
@@ -348,23 +357,31 @@ function sectionModele(d, g, D) {
   const al = commence ? {} : alertes(g);
   const drapeau = x => commence ? '' : typeof al[x.pid] === 'string' ? `<span class="badge alerte" title="${esc(al[x.pid])}">⚠️ absent dernier match</span>`
     : COMPO[x.n[1]] && !al.effectif?.[x.pid] ? '<span class="badge alerte">⚠️ hors effectif</span>' : '';
+  // Cotes (marché But seulement) : odds[gameId][cle(nom)] = [meilleure cote US, proba implicite moyenne, nb bookmakers], data.json ou archive
+  const odds = D?.odds?.[String(id)] || {}, but = st.m === 'g';
+  const coteUS = x => { const o = but && odds[cle(x.n[0])]; return o && o[0] > 1 ? o : null; };
+  const valeur = (p, o) => p - o[1] >= .05 ? '<span class="badge valeur">▲ valeur</span>' : '';
   const toutes = Object.entries(pre).map(([pid, pr]) => ({ pid, p: pr[k], n: noms[pid] || ['#' + pid, ''] })).filter(x => !st.eqMod || x.n[1] === st.eqMod).sort((x, y) => y.p - x.p).map(x => {
-    const r = reel[x.pid];
+    const r = reel[x.pid], o = coteUS(x);
     let cell = '<span class="badge attente">⏳ à venir</span>', v = -1;
     if (r) { const n = st.m === 'g' ? r[0] : st.m === 'a' ? r[1] : r[0] + r[1]; v = n;
       cell = n ? `<span class="badge reussi">✓ ${n}</span>` : fini ? '<span class="badge rate">✗ 0</span>' : '<span class="badge attente">0 en cours</span>'; }
     else if (fini || (commence && feuille)) { cell = '<span class="badge absent">absent</span>'; v = -2; }
     else if (commence) cell = '<span class="badge attente">⏳ en cours</span>';
-    return `<tr><td><a class="lj" href="joueur.html?id=${encodeURIComponent(x.pid)}"><b>${esc(x.n[0])}</b></a>${x.n[1] ? `<small>${etiquette(x.n[1], x.n[1] === g.a.ab ? st.c.a : st.c.h)}</small>` : ''}${drapeau(x) ? `<small style="margin-top:3px">${drapeau(x)}</small>` : ''}</td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span><small class="mob">cote ${(1 / x.p).toFixed(2)}</small></td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td>` +
+    return `<tr><td><a class="lj" href="joueur.html?id=${encodeURIComponent(x.pid)}"><b>${esc(x.n[0])}</b></a>${x.n[1] ? `<small>${etiquette(x.n[1], x.n[1] === g.a.ab ? st.c.a : st.c.h)}</small>` : ''}${drapeau(x) ? `<small style="margin-top:3px">${drapeau(x)}</small>` : ''}</td><td data-v="${x.p}"><span class="proba ${classeProba(x.p)}">${pct(x.p)}</span>${o ? valeur(x.p, o) : ''}<small class="mob">cote juste ${(1 / x.p).toFixed(2)}</small>${but ? `<small class="mob">${o ? `US <b class="${x.p - o[1] <= -.05 ? 'mute' : ''}">${o[0].toFixed(2)}</b> · marché ${pct(o[1])}` : 'US –'}</small>` : ''}</td><td data-v="${(1 / x.p).toFixed(2)}">${(1 / x.p).toFixed(2)}</td>` +
+      (but ? `<td data-v="${o ? o[0] : ''}">${o ? `<b class="${x.p - o[1] <= -.05 ? 'mute' : ''}">${o[0].toFixed(2)}</b><small>marché ${pct(o[1])}</small>` : '–'}</td>` : '') +
       (!commence ? '' : `<td data-v="${r ? r[0] : ''}">${r ? r[0] : '–'}</td><td data-v="${r ? r[1] : ''}">${r ? r[1] : '–'}</td><td data-v="${r?.[2] ?? ''}">${r?.[2] ?? '–'}</td><td class="d" data-v="${ncOk && r ? nc[x.pid] || 0 : ''}">${ncOk && r ? nc[x.pid] || 0 : '–'}</td><td data-v="${r?.[3] ? sec(r[3]) : ''}">${esc(r?.[3] || '–')}</td>`) +
       `<td data-v="${v}">${cell}${r ? `<small class="mob">${r[0]} B · ${r[1]} A${r[2] != null ? ` · ${r[2]} tir${r[2] > 1 ? 's' : ''} cadré${r[2] > 1 ? 's' : ''}${ncOk ? ` + ${nc[x.pid] || 0} non cadré${nc[x.pid] > 1 ? 's' : ''}` : ''}` : ''}${r[3] ? ` · ${esc(r[3])}` : ''}</small>` : ''}</td></tr>`;
   });
   const lignes = (st.tout ? toutes : toutes.slice(0, 15)).join('');
   const plus = toutes.length > 15 ? `<button class="bouton discret" id="tout" type="button" style="margin-top:10px">${st.tout ? 'Voir les 15 premiers' : `Voir les ${toutes.length} joueurs`}</button>` : '';
   const L = { g: 'but', a: 'passe', p: 'point' }[st.m];
+  const nCotes = toutes.length && but ? Object.keys(odds).length : 0;
+  const noteCotes = but ? `<p class="note">Cote juste (modèle) = 1 / proba. Cote US = meilleure cote buteur d'un bookmaker américain, relevée une fois quelques heures avant le match (pas accessible depuis la France) ; marché = proba implicite moyenne ; « ▲ valeur » = modèle au moins 5 points au-dessus du marché.${nCotes ? '' : ' Pas de cote relevée pour ce match.'} <b>Valeur = avis du modèle, pas encore prouvé.</b></p>`
+    : `<p class="note">Pas de cote de bookmaker pour la ${L} (le forfait gratuit de cotes ne couvre que le marché buteur) : seulement la cote juste du modèle (1 / proba).</p>`;
   return `<section><h2>Probas du modèle et résultat réel</h2><p class="note" style="margin:-4px 0 10px">Probas de ${L} calculées par le robot ${commence ? 'avant le coup d\'envoi (figées)' : '(figées au coup d\'envoi)'} ; « réel » = nombre de ${L}s marqués dans ce match.${commence ? ' B = buts, A = passes, tirs = tirs cadrés, non cadrés = à côté ou au-dessus (recomptés dans le fil du match ; les tirs bloqués ne sont pas comptés, pas assez fiables), temps de glace (min:s).' : ' ⚠️ = joueur à vérifier avant de parier (voir Effectifs).'}</p>` +
     `<div class="onglets" id="marche" role="tablist" style="margin-bottom:10px">${[['g', 'But'], ['a', 'Passe'], ['p', 'Point']].map(([m, l]) => `<button role="tab" data-m="${m}" aria-selected="${st.m === m}">${l}</button>`).join('')}</div>${choixEquipe('eqMod', st.eqMod, g)}` +
-    `<div class="scroll"><table class="tableau" id="t-modele"><thead><tr><th>Joueur</th><th>Proba ${L}</th><th>Cote juste</th>${commence ? '<th><abbr title="Buts">B</abbr></th><th><abbr title="Passes">A</abbr></th><th><abbr title="Tirs cadrés (arrêtés ou buts)">Tirs</abbr></th><th class="d"><abbr title="Tirs non cadrés (à côté ou au-dessus)">Non cadrés</abbr></th><th><abbr title="Temps de glace">Temps</abbr></th>' : ''}<th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}</section>`;
+    `<div class="scroll"><table class="tableau" id="t-modele"><thead><tr><th>Joueur</th><th>Proba ${L}</th><th><abbr title="Cote juste = 1 / proba du modèle">Cote juste (modèle)</abbr></th>${but ? '<th><abbr title="Meilleure cote buteur d\'un bookmaker américain et proba implicite moyenne du marché">Cote US</abbr></th>' : ''}${commence ? '<th><abbr title="Buts">B</abbr></th><th><abbr title="Passes">A</abbr></th><th><abbr title="Tirs cadrés (arrêtés ou buts)">Tirs</abbr></th><th class="d"><abbr title="Tirs non cadrés (à côté ou au-dessus)">Non cadrés</abbr></th><th><abbr title="Temps de glace">Temps</abbr></th>' : ''}<th>Réel</th></tr></thead><tbody>${lignes}</tbody></table></div>${plus}${noteCotes}</section>`;
 }
 
 function sectionCompo(d, g) {
@@ -516,8 +533,22 @@ function rendre() {
   const { d, g, D } = dernier;
   rendreTete(g);
   const commence = !A_VENIR.includes(g.st);
-  $('contenu').innerHTML = (commence ? sectionPeriodes(d, g) + sectionEtoiles(d, g) + sectionTAB(d, g) + choixPeriode(d) + `<div class="duo">${sectionCarte(d, g)}${sectionStats(d, g)}</div>` + `<div class="duo">${sectionFil(d, g)}<div>${sectionGardiens(d, g)}</div></div>` : '') +
-    sectionSaison(g, D) + sectionCompo(d, g) + sectionModele(d, g, D);
+  if (!st.vue) st.vue = commence ? 'resume' : 'props';
+  for (const b of document.querySelectorAll('#vues button')) b.setAttribute('aria-selected', b.dataset.v === st.vue);
+  $('vues').hidden = false;
+  const attente = t => `<section>${bandeau('', t)}</section>`;
+  // 4 onglets ; le choix de période (st.per) filtre la carte, la comparaison et le fil : il est proposé dans Résumé et dans Stats
+  const V = {
+    resume: () => (commence ? sectionPeriodes(d, g) + sectionEtoiles(d, g) + sectionTAB(d, g) + (sectionFil(d, g) ? choixPeriode(d) + sectionFil(d, g) : '') : '') + sectionSaison(g, D),
+    props: () => sectionModele(d, g, D),
+    stats: () => {
+      if (!commence) return attente('Statistiques du match disponibles dès le coup d\'envoi : carte des tirs, comparaison des équipes, gardiens.');
+      const h = choixPeriode(d) + `<div class="duo">${sectionCarte(d, g)}${sectionStats(d, g)}</div>` + sectionGardiens(d, g);
+      return h.replace(/<[^>]+>/g, '').trim() ? h : attente('Statistiques détaillées indisponibles sans le direct : seuls le score et les probas sont connus.');
+    },
+    compos: () => sectionCompo(d, g) || attente('Compositions indisponibles pour le moment.'),
+  };
+  $('contenu').innerHTML = V[st.vue]();
   $('contenu').style.display = 'grid'; $('contenu').style.gap = '24px';
   const t = $('t-modele');
   if (t) { // tri choisi gardé d'un rafraîchissement à l'autre (toutes les 30 s en direct)
@@ -584,6 +615,12 @@ async function charger(silencieux) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.attente) { st.attente = false; charger(true); } });
 document.addEventListener('click', e => {
+  const v = e.target.closest('#vues button');
+  if (v && dernier) {
+    st.vue = v.dataset.v;
+    const u = new URL(location.href); u.searchParams.set('vue', st.vue); history.replaceState(null, '', u);
+    rendre(); return;
+  }
   const b = e.target.closest('#marche button, #filtre button, #tout, [data-eq] button, [data-per] button'); if (!b || !dernier) return;
   const eq = b.parentElement.dataset.eq;
   if (b.parentElement.hasAttribute('data-per')) st.per = b.dataset.v; else if (eq) st[eq] = b.dataset.v; else if (b.id === 'tout') st.tout = !st.tout; else if (b.dataset.m) st.m = b.dataset.m; else st.filtre = b.dataset.f;

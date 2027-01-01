@@ -164,7 +164,6 @@ code{font-size:14px;overflow-wrap:anywhere}
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct=x=>Math.round(x*100)+' %';
-const cle=n=>{const p=n.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\./g,' ').split(/\s+/).filter(Boolean);return p.length>1?p[0][0]+' '+p.slice(1).join(' '):p.join('')};
 const st={day:0,game:-1,m:'g',am:'g',q:'',nod:false,fav:false,sel:null,hm:'g'};
 let D,T,AV,LG,rows=[],pronos=[];
 

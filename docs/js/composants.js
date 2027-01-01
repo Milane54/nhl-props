@@ -63,6 +63,8 @@
   const echap = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   /* --- Mouvements d'effectif DÉTECTÉS par le robot (transactions.json) : comparaison de l'effectif NHL d'un jour à l'autre ---
      transactions() lit le fichier (null si absent) ; sectionMouvements(T, liste, eq) donne la section HTML (eq = équipe vue, sinon fiche joueur). */
+  // Clé de nom des cotes, identique à cle() de scripts/update.py : « C. McDavid » ou « Connor McDavid » → « c mcdavid »
+  window.cle = n => { const p = String(n || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\./g, ' ').split(/\s+/).filter(Boolean); return p.length > 1 ? p[0][0] + ' ' + p.slice(1).join(' ') : p.join(''); };
   window.transactions = () => fetch('transactions.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
   window.sectionMouvements = (T, liste, eq) => {
     if (!T) return '';
